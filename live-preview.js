@@ -292,7 +292,7 @@ window.SubwayLivePreview = {
         state.player=null;document.getElementById('headerBalance').textContent='-';state.portfolioTab='active';state.tickets=null;switchTab('lines');refresh();refreshPortfolio();
       }catch(e){
         if(gen!==state.generation)return;
-        if(e.status===400||e.status===409||e.status===422){p.uncertain=false;p.failure='Prediction rejected. Checking the latest market status.';refresh();}
+        if(e.status===400||e.status===409||e.status===422){p.uncertain=false;p.failure='Prediction not placed. No Tokens deducted. Waiting for a fresh quote.';refresh();}
         else {p.uncertain=true;}
       }finally{if(gen===state.generation){state.purchaseBusy=false;const fill=document.getElementById('swipeProgress');if(fill){fill.style.opacity='0';fill.style.height='0';}updatePurchase();}}
     }
