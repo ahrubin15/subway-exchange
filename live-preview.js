@@ -32,6 +32,36 @@ window.SubwayLivePreview = {
     // Persistent authentication uses the official Supabase client and a dedicated alpha storage key.
     let authClient=null, authUserId=null, authStarting=false, authSigningOut=false, authReady=false;
     const authStorageKey='subway-exchange-live-auth-v1';
+    // Beta capacity: get_beta_status and join_beta_waitlist are callable without a session.
+    let beta={open:true,full:false,is_member:false};
+    async function loadBeta(){
+      try{const {data,error}=await authClient.rpc('get_beta_status');if(!error&&data&&typeof data==='object')beta={open:!!data.open,full:!!data.full,is_member:!!data.is_member};}catch{}
+      return beta;
+    }
+    function betaFullView(signedIn=false){
+      document.querySelector('.sticky-nav').hidden=true;
+      const signOut=document.getElementById('liveLogout');if(signOut)signOut.hidden=!signedIn;
+      main.innerHTML='<div class="pagehead"><h1>Train in Training</h1></div><div class="notice" role="status">The beta test has reached its limit. Enter your email below and we\u2019ll tell you when the full launch happens.</div><form id="liveWaitlist" class="shell-section"><label class="form-label" for="liveWaitEmail">Email</label><input class="field" id="liveWaitEmail" type="email" autocomplete="email" maxlength="254" required><button class="btn fill" style="margin-top:14px" type="submit">Tell Me When It Opens</button><p id="liveWaitStatus" role="status"></p></form><p class="fineprint">Virtual Tokens only. Independent of the MTA.</p>';
+      document.getElementById('liveWaitlist').onsubmit=async e=>{
+        e.preventDefault();const btn=e.currentTarget.querySelector('button'),status=document.getElementById('liveWaitStatus'),input=document.getElementById('liveWaitEmail');
+        if(btn.disabled)return;btn.disabled=true;status.textContent='Saving...';
+        try{
+          const {data,error}=await authClient.rpc('join_beta_waitlist',{p_email:input.value.trim()});
+          if(error)throw error;
+          status.textContent=data?.ok?'You\u2019re on the list. We\u2019ll email you when the full launch happens.':data?.error==='invalid_email'?'That email address does not look right.':'Please try again in a minute.';
+          if(data?.ok)input.disabled=true;else btn.disabled=false;
+        }catch{status.textContent='Could not save your email. Please try again.';btn.disabled=false;}
+      };
+    }
+    function purchaseFailureMessage(detail){
+      const d=String(detail||'').toLowerCase();
+      if(/live quote unauthorized|quote mismatch|market or quote not open|unknown quote/.test(d))return 'That price just expired. No Tokens deducted. A fresh price is loading.';
+      if(/insufficient tokens/.test(d))return 'Not enough Tokens for that stake. No Tokens deducted.';
+      if(/exposure exceeded|payout outside|participant cap/.test(d))return 'This market has reached its limit for now. No Tokens deducted. Try another market.';
+      if(/purchases disabled/.test(d))return 'Predictions are paused right now. No Tokens deducted.';
+      if(/stake/.test(d))return 'Stake must be a whole number from 10 to 250 Tokens. No Tokens deducted.';
+      return 'Prediction not placed. No Tokens deducted. Waiting for a fresh quote.';
+    }
     const verifiedUser=u=>!!u?.email_confirmed_at&&!u.is_anonymous;
     const invitePattern=/^(?:[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}|[a-f0-9]{32})$/i;
     const referralPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -63,7 +93,7 @@ window.SubwayLivePreview = {
       const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),12000);
       try{
         const result=await authClient.rpc(name,body).abortSignal(ctrl.signal);
-        if(result.error)throw Object.assign(new Error('Request failed'),{status:result.status});
+        if(result.error)throw Object.assign(new Error('Request failed'),{status:result.status,detail:String(result.error.message||'')});
         if(gen!==state.generation)throw Error('Session changed');
         return result.data;
       }finally{clearTimeout(timer);}
@@ -93,6 +123,7 @@ window.SubwayLivePreview = {
     }
     const confirmationMessage=code=>code==='otp_expired'||code==='access_denied'?'Confirmation link expired or already used. If you already verified your email, sign in. Otherwise request a new confirmation email below.':'We could not complete email confirmation. If your email is already verified, sign in; otherwise request a new link.';
     function signInView(message='',register=false){
+      if(register&&beta.full)return betaFullView(false);
       document.querySelector('.sticky-nav').hidden=true;
       const signOut=document.getElementById('liveLogout');if(signOut)signOut.hidden=true;
       main.innerHTML=`<div class="pagehead"><h1>${register?'Create Account':'Sign In'}</h1></div><div class="notice">Private alpha. Virtual Tokens only. Verify your email to start playing.</div><form id="liveLogin" class="shell-section"><label class="form-label" for="liveEmail">Email</label><input class="field" id="liveEmail" type="email" autocomplete="email" required><label class="form-label" for="livePassword">Password</label><input class="field" id="livePassword" type="password" autocomplete="${register?'new-password':'current-password'}" ${register?'minlength="12"':''} required>${register?'<p class="fineprint">Use at least 12 characters. Verify your email before signing in.</p>':''}<button class="btn fill" style="margin-top:14px" type="submit">${register?'Create Account':'Sign In'}</button><p id="liveLoginStatus" role="status">${safe(message)}</p></form>${!register?'<button class="btn secondary fill" type="button" id="liveResendConfirmation">Resend Confirmation Email</button>':''}<button class="btn secondary fill" id="liveAuthToggle">${register?'Already have an account? Sign In':'New to Subway Exchange? Create Account'}</button><p class="fineprint">Your session stays signed in on this browser until you sign out or it is invalidated.</p>`;
@@ -138,6 +169,8 @@ window.SubwayLivePreview = {
       try{
         const playerId=await rpc('initialize_my_player',state.token);if(!playerId)throw Error('Player unavailable');
         if(gen!==state.generation)return;
+        await loadBeta();if(gen!==state.generation)return;
+        if(beta.full&&!beta.is_member){betaFullView(true);return;}
         renderShell();await processInvites(playerId);if(gen!==state.generation)return;await checkReferral();await collectRewards();await Promise.all([refresh(),refreshPortfolio()]);
       }catch(err){if(gen===state.generation){state.token=null;authUserId=null;state.generation++;main.innerHTML='<div class="notice">Account setup could not be completed. Your session is retained.</div><button class="btn fill" id="retryAuth">Retry</button>';document.getElementById('retryAuth').onclick=()=>location.reload();}throw err;}
     }
@@ -154,6 +187,7 @@ window.SubwayLivePreview = {
           else if(session&&session.user.id===authUserId){state.token=session.access_token;}
           else if(session&&session.user.id!==authUserId){setTimeout(()=>location.reload(),0);}
         });
+        await loadBeta();
         const {data,error}=await authClient.auth.getSession();
         authReady=true;
         if(error){if(confirmation.attempt){clearConfirmationParameters();signInView(confirmationMessage(confirmation.error||error.code));return;}throw error;}
@@ -219,8 +253,9 @@ window.SubwayLivePreview = {
     }
     function visibleRows(){
       const now=Date.now()+state.offset;
-      return state.error?[]:state.rows.filter(r=>lineConfig.get(r.route)?.enabled===true&&Date.parse(r.lock_at)>now&&r.quotes.YES&&r.quotes.NO&&['YES','NO'].every(side=>Date.parse(r.quotes[side].quote_expires_at)>now));
+      return state.error?[]:state.rows.filter(r=>lineConfig.get(r.route)?.enabled===true&&Date.parse(r.lock_at)>now&&r.quotes.YES&&r.quotes.NO&&['YES','NO'].every(side=>Date.parse(r.quotes[side].quote_expires_at)+30000>now));
     }
+    const tradable=r=>['YES','NO'].every(side=>Date.parse(r.quotes[side].quote_expires_at)>Date.now()+state.offset);
     function renderRows(){
       if(restored)return renderClassicRows();
       if(!state.token||!document.getElementById('liveCards')||state.tab!=='lines')return;
@@ -237,7 +272,7 @@ window.SubwayLivePreview = {
       const grouped=new Map(),invalid=new Set();
       for(const q of raw){
         const r=q.rule_snapshot||{};
-        if(r.environment!=='test'||!Object.hasOwn(routeColors,r.route_id)||r.route_id==='ALL'||!r.research_market_id||!['YES','NO'].includes(q.side)||!Number.isInteger(q.ask_ppm)||q.ask_ppm<1||q.ask_ppm>999999||!q.quote_id||!q.market_id||!Number.isFinite(Date.parse(q.quote_expires_at))||!Number.isFinite(Date.parse(q.lock_at)))continue;
+        if(!['test','p5_beta'].includes(r.environment)||!Object.hasOwn(routeColors,r.route_id)||r.route_id==='ALL'||!r.research_market_id||!['YES','NO'].includes(q.side)||!Number.isInteger(q.ask_ppm)||q.ask_ppm<1||q.ask_ppm>999999||!q.quote_id||!q.market_id||!Number.isFinite(Date.parse(q.quote_expires_at))||!Number.isFinite(Date.parse(q.lock_at)))continue;
         const originalCode=r.market_type||'NEXT_TRAIN',currentCode=q.current_market_type??originalCode;
         if(currentCode!==originalCode&&!(originalCode==='UPCOMING_TRAIN'&&currentCode==='NEXT_TRAIN')){invalid.add(q.market_id);continue;}
         const next={market_id:q.market_id,question:r.question||q.market_name,station:r.station_name,direction:r.direction,route:r.route_id,type:typeLabel(currentCode),originalType:typeLabel(originalCode),lock_at:q.lock_at,quotes:{}};
@@ -298,11 +333,13 @@ window.SubwayLivePreview = {
         state.player=null;document.getElementById('headerBalance').textContent='-';state.portfolioTab='active';state.tickets=null;switchTab('lines');refresh();refreshPortfolio();
       }catch(e){
         if(gen!==state.generation)return;
-        if(e.status===400||e.status===409||e.status===422){p.uncertain=false;p.failure='Prediction not placed. No Tokens deducted. Waiting for a fresh quote.';refresh();}
+        if(/beta membership required/i.test(e.detail||'')){p.uncertain=false;closePurchase();betaFullView(true);return;}
+        if(e.status===400||e.status===409||e.status===422||e.status===403||e.status===500&&!!e.detail&&/^[A-Z]/.test(e.detail)&&e.detail.length<80){p.uncertain=false;p.failure=purchaseFailureMessage(e.detail);refresh();}
         else {p.uncertain=true;}
       }finally{if(gen===state.generation){state.purchaseBusy=false;const fill=document.getElementById('swipeProgress');if(fill){fill.style.opacity='0';fill.style.height='0';}updatePurchase();}}
     }
     async function refresh(){
+      if(beta.full&&!beta.is_member)return;
       if(!state.token||state.busy||state.rewardBusy||document.hidden||state.tab!=='lines')return;
       const gen=state.generation,token=state.token;state.busy=true;
       
@@ -313,7 +350,9 @@ window.SubwayLivePreview = {
         if(state.tab!=='lines')return;
         state.player=players[0];
         applyLineConfig(config);
-        state.rows=groupMarkets(rows);
+        {const nowMs=Date.now()+state.offset,fresh=groupMarkets(rows),ids=new Set(fresh.map(r=>r.market_id));for(const r of fresh)r.seen=nowMs;
+          for(const r of state.rows)if(!ids.has(r.market_id)&&Date.parse(r.lock_at)>nowMs&&nowMs-(r.seen||0)<45000)fresh.push(r);
+          state.rows=fresh;}
         state.board=new Map(state.rows.map(r=>[r.market_id,r]));
         state.updated=new Date(Date.now()+state.offset).toISOString();state.error='';
         document.getElementById('liveUser').textContent=state.player.username+' \u00b7 Test account required for market access';
@@ -546,14 +585,15 @@ window.SubwayLivePreview = {
           el.innerHTML=`<div class="card-flex"><div class="card-info"><div class="card-question">${classicBullet(r.route,'small')}<span class="card-title"></span></div><div class="card-meta"><span data-market-type></span><span class="meta-lock"> &middot; <span data-lock></span></span></div></div><div class="card-side-buttons">${['YES','NO'].map(side=>`<button class="pricebtn ${side==='NO'?'no':''}" data-pick="${side}">${side} <b></b></button>`).join('')}</div></div>`;
           (featured.children.length?more:featured).append(el);
           if(!matchMedia('(prefers-reduced-motion: reduce)').matches)el.animate([{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'translateY(0)'}],{duration:240});
-          const open=side=>{const current=visibleRows().find(x=>x.market_id===id);if(current)openPurchase(current,side);};
+          const open=side=>{const current=visibleRows().find(x=>x.market_id===id);if(current&&tradable(current))openPurchase(current,side);};
           el.onclick=e=>open(e.target.closest('[data-pick]')?.dataset.pick||null);el.onkeydown=e=>{if(e.target===el&&['Enter',' '].includes(e.key)){e.preventDefault();open(null);}};
         }
         el.querySelector('.card-title').textContent=r.question;
         el.querySelector('[data-market-type]').textContent=r.type;
         el.querySelector('[data-lock]').textContent='Locks in '+lockText(r);
         el.setAttribute('aria-label','Open '+r.question);el.setAttribute('aria-disabled','false');el.tabIndex=0;
-        for(const b of el.querySelectorAll('[data-pick]')){b.disabled=false;b.querySelector('b').textContent=fmt(r.quotes[b.dataset.pick].ask_ppm);}
+        for(const b of el.querySelectorAll('[data-pick]')){b.disabled=!tradable(r);b.querySelector('b').textContent=tradable(r)?fmt(r.quotes[b.dataset.pick].ask_ppm):'\u2026';}
+        el.setAttribute('aria-disabled',String(!tradable(r)));
       }
       if(!featured.children.length&&more.children.length)featured.append(more.firstElementChild);
       host.querySelector('#boardFeaturedHead').hidden=!featured.children.length;host.querySelector('#boardMoreHead').hidden=!more.children.length;host.querySelector('#boardEmpty').hidden=!!(featured.children.length+more.children.length);
