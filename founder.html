@@ -1,30 +1,106 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Subway Exchange | Founder</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex"><title>Subway Exchange · Founder</title>
 <style>
-:root{color-scheme:dark;--bg:#101822;--panel:#192532;--border:#334354;--muted:#a5b6c8;--green:#55d49a;--yellow:#ffcb23}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f4f7fa;font:15px/1.5 system-ui,-apple-system,sans-serif}main{max-width:1000px;padding:24px 16px 48px;margin:auto}header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--border);padding-bottom:16px}h1,h2,p{margin:0}h1{font-size:24px}h2{font-size:17px;margin:24px 0 10px}.brand{display:flex;align-items:center;gap:10px}.roundel{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:#00933c;color:#fff;font-size:23px;font-weight:800}.muted,small{color:var(--muted)}a{color:var(--yellow)}button,select{font:inherit;background:var(--panel);color:inherit;border:1px solid var(--border);border-radius:8px;padding:9px 12px}button{cursor:pointer}button:disabled{opacity:.5;cursor:default}button:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid var(--yellow);outline-offset:3px}.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:18px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px}.metric,.panel{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px}.metric small,.metric strong{display:block}.metric strong{font-size:25px;line-height:1.2;margin:7px 0;font-variant-numeric:tabular-nums}.good{color:var(--green)}.warn{color:var(--yellow)}.bad{color:#ff8989}.row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--border)}.row:last-child{border:0}.table-wrap{overflow:auto}table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:9px;border-bottom:1px solid var(--border);white-space:nowrap}th{color:var(--muted)}.bar{height:7px;border-radius:5px;background:#354554;margin-top:10px;overflow:hidden}.bar span{display:block;background:var(--green);height:100%}.notice{padding:12px;border:1px solid var(--border);border-radius:8px;margin:16px 0}.hidden,[hidden]{display:none!important}footer{margin-top:25px;color:var(--muted);font-size:12px}@media(max-width:420px){main{padding:16px 12px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.metric{padding:10px}.metric strong{font-size:21px}}
-</style></head><body><main><header><div class="brand"><span class="roundel">6</span><div><h1>Founder Dashboard</h1><small>Subway Exchange · Beta</small></div></div><a href="./?live=1">Back to Game</a></header><div id="status" class="notice" role="status">Checking founder access…</div><div id="dashboard" hidden><div class="controls"><label for="period">Reporting period</label><select id="period"><option value="1">Last hour</option><option value="6">Last 6 hours</option><option value="24" selected>Last 24 hours</option><option value="168">Last 7 days</option></select><button id="refresh">Refresh</button><small id="asof"></small></div><div id="metrics"></div><footer>Research outcomes are experimental. V3 candidate outcomes are not player settlements. Cloudflare billing is not yet connected. No automatic refresh or operational controls on this read-only page.</footer></div></main>
+:root{color-scheme:dark;--bg:#101822;--panel:#192532;--border:#334354;--muted:#a5b6c8;--green:#55d49a;--yellow:#ffcb23;--red:#ff6b6b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f4f7fa;font:15px/1.5 system-ui,-apple-system,sans-serif}
+main{max-width:1000px;margin:auto;padding:20px 16px 56px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--border);padding-bottom:14px}
+h1,h2,p{margin:0}h1{font-size:22px}h2{font-size:16px;margin:26px 0 10px}small,.muted{color:var(--muted)}a{color:#8ec5ff}
+.banner{margin-top:16px;border-radius:12px;padding:14px 16px;border:1px solid var(--border);background:var(--panel)}
+.banner.ok{border-color:var(--green)}.banner.warn{border-color:var(--yellow)}.banner.bad{border-color:var(--red)}
+.banner strong{display:block;font-size:17px}.banner ul{margin:6px 0 0;padding-left:18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.metric{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:12px}
+.metric small{display:block}.metric strong{display:block;font-size:24px;line-height:1.2;margin:2px 0}
+.good{color:var(--green)}.warn{color:var(--yellow)}.bad{color:var(--red)}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.table-wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--border);white-space:nowrap}th{color:var(--muted);font-weight:600}tr:last-child td{border-bottom:0}
+.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:16px}
+select,input,button{font:inherit;color:#f4f7fa;background:#223244;border:1px solid var(--border);border-radius:8px;padding:7px 10px}
+button{cursor:pointer}button:disabled{opacity:.5;cursor:default}
+.danger{background:#5a2330;border-color:var(--red)}.go{background:#1d4a38;border-color:var(--green)}
+.pause{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}.pause input{flex:1;min-width:200px}
+#msg{margin-top:8px;min-height:20px}
+</style></head><body><main>
+<header><div><h1>Founder Dashboard</h1><small>Subway Exchange · Beta ops</small></div><div><a href="./founder-research.html">Research health</a> · <a href="./?live=1">Back to game</a></div></header>
+<div id="status" class="banner">Checking founder access…</div>
+<div id="dash" hidden>
+<div class="controls"><label for="period" class="muted">Period</label><select id="period"><option value="1">Last hour</option><option value="6">Last 6 hours</option><option value="24" selected>Last 24 hours</option><option value="168">Last 7 days</option></select><button id="refresh">Refresh</button><small id="asof"></small></div>
+<div id="health" class="banner"></div>
+<div id="cards" class="grid" style="margin-top:14px"></div>
+<h2>Emergency stop</h2>
+<div class="panel" style="padding:14px"><div id="pausestate"></div>
+<div class="pause"><input id="reason" maxlength="300" placeholder="Reason (required, saved to audit log)"><button id="pausebtn"></button></div><div id="msg" class="muted" role="status"></div>
+<small class="muted">Pausing blocks new tickets only. Open tickets keep settling and balances don't change.</small></div>
+<h2>Players</h2><div id="players"></div>
+<h2>Recent tickets</h2><div id="tickets"></div>
+</div></main>
 <script type="module">
-const $=id=>document.getElementById(id),status=$('status'),dashboard=$('dashboard'),metrics=$('metrics');
+const $=id=>document.getElementById(id);
 const num=v=>v==null?'—':Number(v).toLocaleString('en-US',{maximumFractionDigits:1});
+const tok=v=>v==null?'—':num(v/100)+' T';
 const pct=(a,b)=>b>0?(100*a/b).toFixed(1)+'%':'—';
-const mb=v=>v==null?'—':num(v/1e6)+' MB';
-const duration=v=>v==null?'—':v>=60?Math.floor(v/60)+'m '+Math.round(v%60)+'s':num(v)+'s';
-const clock=v=>v?new Date(v).toLocaleString('en-US',{timeZone:'America/New_York',dateStyle:'short',timeStyle:'medium'})+' ET':'—';
-function el(tag,text,cls){const x=document.createElement(tag);if(text!=null)x.textContent=String(text);if(cls)x.className=cls;return x;}
-function section(title){const s=el('section');s.append(el('h2',title));metrics.append(s);return s;}
-function cards(s,items){const g=el('div',null,'grid');for(const [label,value,note,cls] of items){const c=el('div',null,'metric');c.append(el('small',label),el('strong',value,cls),el('small',note));g.append(c);}s.append(g);}
-function rows(s,items){const p=el('div',null,'panel');for(const [label,value] of items){const r=el('div',null,'row');r.append(el('span',label,'muted'),el('strong',value));p.append(r);}s.append(p);}
-function table(s,headers,data){const wrap=el('div',null,'panel table-wrap'),t=el('table'),head=el('thead'),tr=el('tr');for(const v of headers)tr.append(el('th',v));head.append(tr);t.append(head);const body=el('tbody');for(const item of data){const r=el('tr');for(const v of item)r.append(el('td',v));body.append(r);}t.append(body);wrap.append(t);s.append(wrap);}
-function render(d){metrics.replaceChildren();$('asof').textContent='Updated '+clock(d.as_of);const f=d.feed||{},e=d.engine||{},s=d.settlement||{},t=d.timing||{},db=d.storage||{},r=d.retention||{},g=d.gameplay||{};
-cards(section('Engine Overview'),[['Engine success',pct(e.successful,e.runs),num(e.runs)+' runs',e.errors===0?'good':'warn'],['V1 void rate',pct(s.v1_voids,s.markets),num(s.v1_voids)+' voids'],['V2 void rate',pct(s.v2_voids,s.markets),num(s.v2_voids)+' voids'],['V3 candidate void rate',pct(s.v3_candidate_voids,s.markets),num(s.v3_candidate_rescues)+' additional rescues'],['Shadow trading window',duration(t.average_locked_window_seconds),num(t.locked)+' locked markets'],['Settlement latency',duration(s.median_latency_seconds),'Median after deadline']]);
-cards(section('Feed & Collection'),[['Feed observations',num(f.samples),num(f.healthy)+' healthy'],['Median interval',duration(f.median_gap_seconds),'Across selected period'],['Median feed age',duration(f.median_age_seconds),'Source to collection'],['Repeated timestamps',f.samples==null?'—':num(f.samples-f.unique_source_times),'Not necessarily duplicate payloads'],['Repeated hashes',f.samples==null?'—':num(f.samples-f.unique_hashes),'Exact payload repeats'],['Route movement rows',num(d.route_movement_count),'All retained'],['Trip-service snapshots',num(d.trip_service_count),'All retained']]);
-rows(section('Market Timing'),[['Shadow markets',num(t.markets)],['Early locks',num(t.early_locks)],['Latest feed',clock(f.latest_at)],['Latest successful engine run',clock(e.latest_success_at)]]);
-const st=section('Infrastructure & Retention');cards(st,[['Supabase database',mb(db.database_bytes),db.status||'Unknown',db.status==='OK'?'good':'warn'],['Train observation storage',mb(db.train_observation_bytes),'Normalized observations'],['Archived settlements',num(d.archive_count),'All retained'],['Removed observations',num(d.removed_rows),'All retention batches']]);rows(st,[['Retention enabled',r.enabled?'Yes':'No'],['Last successful cleanup',clock(r.last_success_at)],['Last cleanup error',r.last_error||'None reported'],['Cloudflare usage','Not connected']]);
-cards(section('Gameplay'),[['Verified accounts',num(g.verified_accounts),'All time'],['Active verified players',num(g.active_verified_players),'Selected period'],['Verified predictions',num(g.verified_predictions),'Selected period'],['Wallet discrepancies',num(g.wallet_mismatches),'All wallets',g.wallet_mismatches===0?'good':'bad']]);
-table(section('Settlement Reasons'),['V2 reason','V3 reason','Candidate outcome','Markets'],(d.settlement_reasons||[]).map(x=>[x.v2_reason,x.v3_reason,x.service_candidate_outcome,num(x.n)]));
-const cal=section('Pricing Calibration');cal.append(el('p','Decisive V2 outcomes only; voids are excluded. These figures may be affected by selection bias.','muted'));table(cal,['Probability band','Markets','Mean predicted YES','Observed YES'],(d.calibration_decisive_only||[]).map(x=>[`${x.bucket*10}–${x.bucket*10+10}%`,num(x.n),num(x.predicted_yes_pct)+'%',num(x.observed_yes_pct)+'%']));
+const ago=v=>{if(!v)return 'never';const s=(Date.now()-Date.parse(v))/1000;if(s<90)return 'just now';if(s<5400)return Math.round(s/60)+' min ago';if(s<172800)return Math.round(s/3600)+' hr ago';return Math.round(s/86400)+' days ago';};
+const clock=v=>v?new Date(v).toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'—';
+function el(t,text,cls){const x=document.createElement(t);if(text!=null)x.textContent=String(text);if(cls)x.className=cls;return x;}
+function table(target,headers,data){const w=el('div',null,'panel table-wrap'),t=el('table'),h=el('tr');for(const x of headers)h.append(el('th',x));const th=el('thead');th.append(h);t.append(th);const b=el('tbody');for(const row of data){const r=el('tr');for(const c of row){const td=el('td',c&&c.text!==undefined?c.text:c);if(c&&c.cls)td.className=c.cls;r.append(td);}b.append(r);}t.append(b);w.append(t);target.replaceChildren(w);}
+let client,epoch=0,cur=null;
+function showStatus(msg){$('dash').hidden=true;$('status').hidden=false;$('status').textContent=msg;}
+function render(d){
+ cur=d;$('asof').textContent='Updated '+clock(d.as_of)+' ET · auto-refreshes every 30s';
+ const e=d.engine||{},t=d.tickets||{},b=d.beta||{},f=d.feedback||{};
+ const issues=[],notes=[];
+ if(!e.healthy)issues.push('Engine reports unhealthy');
+ if(e.phase!=='live_active')issues.push('Engine phase is '+e.phase+' (expected live_active)');
+ if(e.source_age_s>180)issues.push('Train data is '+e.source_age_s+'s old');
+ if(!e.paused&&e.quotes_90s===0)issues.push('No quotes issued in the last 90 seconds');
+ if(t.stuck_open>0)issues.push(t.stuck_open+' ticket(s) open for over 45 minutes');
+ if(d.wallet_mismatches>0)issues.push(d.wallet_mismatches+' wallet mismatch(es)');
+ const vr=t.period_settled>0?100*t.period_voided/t.period_settled:0;
+ if(t.period_settled>=20&&vr>=5)issues.push('Void rate '+vr.toFixed(1)+'% is over the 5% gate');
+ else if(t.period_settled>=20&&vr>=3)notes.push('Void rate '+vr.toFixed(1)+'% is above the 3% target');
+ if(t.period_settled<20)notes.push('Void rate is not meaningful until 20+ settled tickets ('+t.period_settled+' so far)');
+ if(e.paused)notes.push('Trading is PAUSED');
+ const hb=$('health');hb.className='banner '+(e.paused||issues.length?(issues.length?'bad':'warn'):'ok');hb.replaceChildren();
+ hb.append(el('strong',issues.length?'Needs attention':e.paused?'Paused':'All systems normal'));
+ if(issues.length||notes.length){const ul=el('ul');for(const i of issues)ul.append(el('li',i,'bad'));for(const n of notes)ul.append(el('li',n,'muted'));hb.append(ul);}
+ const cards=[
+  ['Players',num(b.admitted)+' / '+b.cap,b.open?'Signups open':'Signups closed',b.admitted>=b.cap?'warn':''],
+  ['Waitlist',num(b.waitlist),'Emails waiting'],
+  ['Tickets (period)',num(t.period_tickets),tok(t.period_staked_minor)+' staked'],
+  ['Tickets (all)',num(t.total),num(t.open)+' open'],
+  ['Void rate (period)',t.period_settled>0?pct(t.period_voided,t.period_settled):'—',num(t.period_voided)+' of '+num(t.period_settled)+' settled',t.period_settled>=20?(vr>=5?'bad':vr>=3?'warn':'good'):''],
+  ['Open exposure',tok(t.open_exposure_minor),'Cap 250,000 T',t.open_exposure_minor>20000000?'warn':''],
+  ['Referrals rewarded',num(d.referrals_rewarded),'All time'],
+  ['Feedback',num(f.new)+' new',num(f.total)+' total',f.new>0?'warn':''],
+  ['Engine revision',num(e.revision),'Data '+num(e.source_age_s)+'s old'],
+  ['Quotes (90s)',num(e.quotes_90s),e.paused?'Paused':'Issuing',e.quotes_90s>0||e.paused?'good':'bad']];
+ const g=$('cards');g.replaceChildren();for(const [l,v,n,c] of cards){const m=el('div',null,'metric');m.append(el('small',l),el('strong',v,c),el('small',n));g.append(m);}
+ $('pausestate').replaceChildren(el('p',e.paused?'Trading is PAUSED. Players can browse but not place tickets.':'Trading is live.',e.paused?'bad':'good'));
+ const pb=$('pausebtn');pb.textContent=e.paused?'Resume trading':'Pause trading';pb.className=e.paused?'go':'danger';
+ table($('players'),['Player','Email','Joined','Tickets','Balance','Last ticket'],(d.players||[]).map(p=>[p.username||'—',p.email||'—',clock(p.joined),num(p.tickets),tok(p.balance_minor),{text:ago(p.last_ticket),cls:p.tickets===0?'warn':''}]));
+ table($('tickets'),['Ticket #','Player','Side','Stake','Status','Placed'],(d.recent_tickets||[]).map(x=>[x.ref,x.username||'—',x.side,tok(x.stake_minor),{text:x.status,cls:x.status==='VOIDED'?'warn':''},clock(x.accepted_at)]));
+ $('status').hidden=true;$('dash').hidden=false;
 }
-let client,epoch=0;function hide(message){epoch++;dashboard.hidden=true;metrics.replaceChildren();status.hidden=false;status.textContent=message;}
-async function load(){const id=++epoch;$('refresh').disabled=true;$('period').disabled=true;status.hidden=false;status.textContent='Loading founder metrics…';dashboard.hidden=true;metrics.replaceChildren();try{const {data:s,error:authError}=await client.auth.getSession();if(authError||!s.session)throw Error('Sign in to your founder account from the game first.');const {data,error}=await client.rpc('get_founder_engine_health',{p_hours:Number($('period').value)});if(id!==epoch)return;if(error)throw Error(error.code==='42501'?'Founder access required. Sign in using your designated founder account.':'Metrics could not be retrieved. Try refreshing.');render(data);status.hidden=true;dashboard.hidden=false;}catch(e){if(id===epoch)hide(e.message||'Dashboard unavailable.');}finally{if(id===epoch||dashboard.hidden){$('refresh').disabled=false;$('period').disabled=false;}}}
-try{const {createClient}=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/+esm');client=createClient('https://jxymdjkzbjntfbbyjdfa.supabase.co','sb_publishable_DA9X9DoNOhoBYFMdVGh7JQ_Rzk_xRPI',{auth:{storageKey:'subway-exchange-live-auth-v1',persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});client.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'||(event==='SIGNED_IN'&&session))setTimeout(()=>{if(event==='SIGNED_OUT')hide('Signed out. Return to the game to sign in.');else load();},0);});$('refresh').onclick=load;$('period').onchange=load;await load();}catch{hide('Unable to initialize the dashboard. Return to the game and try again.');}
+async function load(quiet){const id=++epoch;if(!quiet){$('refresh').disabled=true;}
+ try{const {data:s,error:ae}=await client.auth.getSession();if(ae||!s.session)throw Error('Sign in to your founder account from the game first, then reload this page.');
+  const {data,error}=await client.rpc('get_founder_beta_ops',{p_hours:Number($('period').value)});if(id!==epoch)return;
+  if(error)throw Error(error.code==='42501'?'Founder access required. Sign in with your founder email.':'Dashboard data could not be loaded. Try Refresh.');
+  render(data);}
+ catch(e){if(id===epoch&&!cur)showStatus(e.message||'Dashboard unavailable.');else if(id===epoch)$('msg').textContent=e.message||'Refresh failed';}
+ finally{if(id===epoch)$('refresh').disabled=false;}}
+async function togglePause(){const paused=!!(cur&&cur.engine&&cur.engine.paused),reason=$('reason').value.trim();
+ if(!reason){$('msg').textContent='Enter a short reason first.';$('reason').focus();return;}
+ if(!window.confirm(paused?'Resume trading for all players?':'Pause trading for all players now?'))return;
+ const pb=$('pausebtn');pb.disabled=true;$('msg').textContent='Working…';
+ try{const {data,error}=await client.rpc('set_trading_paused',{p_paused:!paused,p_reason:reason});if(error)throw error;
+  $('msg').textContent=data?(paused?'Trading resumed.':'Trading paused.'):'Already in that state.';$('reason').value='';await load(true);}
+ catch(e){$('msg').textContent='Could not change trading state. Check the page and try again.';}
+ finally{pb.disabled=false;}}
+try{const {createClient}=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/+esm');
+ client=createClient('https://jxymdjkzbjntfbbyjdfa.supabase.co','sb_publishable_DA9X9DoNOhoBYFMdVGh7JQ_Rzk_xRPI',{auth:{storageKey:'subway-exchange-live-auth-v1',persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
+ $('refresh').onclick=()=>load();$('period').onchange=()=>load();$('pausebtn').onclick=togglePause;
+ await load();setInterval(()=>{if(cur&&!document.hidden)load(true);},30000);}
+catch{showStatus('Unable to initialize the dashboard. Return to the game and try again.');}
 </script></body></html>
