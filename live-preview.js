@@ -53,6 +53,31 @@ window.SubwayLivePreview = {
         }catch{status.textContent='Could not save your email. Please try again.';btn.disabled=false;}
       };
     }
+    function openFeedback(kind='general_feedback'){
+      if(!state.token||document.getElementById('liveFeedback'))return;
+      const host=document.createElement('div');host.id='liveFeedback';
+      const types=[['bug','Bug'],['feature_request','Idea'],['market_request','Market request'],['confusing_experience','Confusing'],['general_feedback','Other']];
+      let requestId=crypto.randomUUID(),busy=false;
+      host.innerHTML='<div class="backdrop" data-fb-close></div><section class="modal" role="dialog" aria-modal="true" aria-label="Send feedback"><div class="modal-head"><h2>'+(kind==='bug'?'Report a Bug':'Send Feedback')+'</h2><button class="modal-close" data-fb-close aria-label="Close" type="button">&times;</button></div><p>Tell us what happened or what you would like to see. Please do not include passwords or personal details.</p><div class="feedback-choice" role="group" aria-label="Feedback type">'+types.map(t=>'<button type="button" data-fb-kind="'+t[0]+'" class="'+(t[0]===kind?'selected':'')+'">'+t[1]+'</button>').join('')+'</div><label class="form-label" for="liveFeedbackText">Your message</label><textarea class="field" id="liveFeedbackText" maxlength="2000" rows="5" required></textarea><button class="btn fill" id="liveFeedbackSend" type="button" style="margin-top:14px">Send</button><p id="liveFeedbackStatus" role="status"></p></section>';
+      document.body.appendChild(host);document.body.classList.add('modal-open');
+      const close=()=>{if(busy)return;host.remove();document.body.classList.remove('modal-open');};
+      host.querySelectorAll('[data-fb-close]').forEach(b=>b.onclick=close);
+      host.querySelectorAll('[data-fb-kind]').forEach(b=>b.onclick=()=>{if(busy)return;kind=b.dataset.fbKind;host.querySelectorAll('[data-fb-kind]').forEach(x=>x.classList.toggle('selected',x===b));});
+      const send=host.querySelector('#liveFeedbackSend'),status=host.querySelector('#liveFeedbackStatus'),text=host.querySelector('#liveFeedbackText');
+      send.onclick=async()=>{
+        const message=text.value.trim();if(!message){status.textContent='Please write a message first.';return;}
+        const screen=['lines','portfolio','me','crew','ranks'].includes(state.tab)?state.tab:'other';
+        busy=true;send.disabled=true;status.textContent='Sending...';
+        try{
+          await rpc('submit_my_feedback_v1',state.token,{p_request_id:requestId,p_kind:kind,p_message:message,p_screen:screen,p_app_version:'beta-1'});
+          busy=false;host.remove();document.body.classList.remove('modal-open');showToast('Thanks! Feedback sent.');
+        }catch(e){
+          busy=false;send.disabled=false;
+          status.textContent=/limit/i.test(e.detail||'')?'You have sent a lot of feedback today. Please try again tomorrow.':e.status===401?'Session unavailable. Please try again.':'Could not send. Please try again.';
+        }
+      };
+      text.focus();
+    }
     function purchaseFailureMessage(detail){
       const d=String(detail||'').toLowerCase();
       if(/live quote unauthorized|quote mismatch|market or quote not open|unknown quote/.test(d))return 'That price just expired. No Tokens deducted. A fresh price is loading.';
@@ -234,6 +259,8 @@ window.SubwayLivePreview = {
       const brand=document.querySelector('header .brand');if(brand){brand.style.cursor='pointer';brand.setAttribute('role','button');brand.tabIndex=0;brand.onclick=()=>{if(state.token)switchTab('lines');};brand.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();if(state.token)switchTab('lines');}};}
       const panel=document.createElement('div');panel.id='livePurchase';panel.hidden=true;(restored?document.getElementById('overlays'):main).appendChild(panel);
       if(restored)restoreLines();
+      const fbBar=document.createElement('div');fbBar.id='liveFeedbackBar';fbBar.className='foot';fbBar.hidden=false;fbBar.style.display='block';fbBar.innerHTML='<button type="button" id="liveFbSend">Send Feedback</button> \u00b7 <button type="button" id="liveFbBug">Report an Issue</button>';main.appendChild(fbBar);
+      fbBar.querySelector('#liveFbSend').onclick=()=>openFeedback('general_feedback');fbBar.querySelector('#liveFbBug').onclick=()=>openFeedback('bug');
       const notice=document.createElement('p');notice.id='liveTradeNotice';notice.setAttribute('role','status');main.insertBefore(notice,main.querySelector('.ticker'));
     }
     async function logout(message='Signed out.') {
