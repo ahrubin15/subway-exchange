@@ -71,7 +71,7 @@ window.SubwayLivePreview = {
         const screen=['lines','portfolio','me','crew','ranks'].includes(state.tab)?state.tab:'other';
         busy=true;send.disabled=true;status.textContent='Sending...';
         try{
-          await rpc('submit_my_feedback_v1',state.token,{p_request_id:requestId,p_kind:kind,p_message:message,p_screen:screen,p_app_version:'beta-1'});
+          await rpc('submit_my_feedback_v1',state.token,{p_request_id:requestId,p_kind:kind,p_message:(kind==='bug'?message+'\n\n[diag] '+diag.slice(-18).join(' | ').slice(0,700):message),p_screen:screen,p_app_version:'beta-1'});
           busy=false;host.remove();document.body.classList.remove('modal-open');showToast('Thanks! Feedback sent.');
         }catch(e){
           busy=false;send.disabled=false;
@@ -112,14 +112,18 @@ window.SubwayLivePreview = {
     }
     async function checkReferral(){try{if(await rpc('check_my_referral_reward',state.token))showToast('Referral reward: +100 Tokens');}catch{}}
     const redirectUrl=()=>{const target=new URL(productionHost?'https://subwayexchange.com/':location.origin+location.pathname);if(!productionHost)target.searchParams.set('live','1');for(const k of ['crew','ref'])if(pending[k])target.searchParams.set(k,pending[k]);return target.href;};
+    const diag=[];const dlog=(k,v='')=>{diag.push((Math.round(performance.now()/100)/10)+' '+k+(v!==''?':'+v:''));if(diag.length>30)diag.shift();};
     async function rpc(name,token,body={}){
+      const dbg=name==='purchase_my_prediction';if(dbg)dlog('rpc-start');
       const gen=state.generation,uid=authUserId;
       if(!authClient||!token||!state.token||!uid)throw Object.assign(new Error('Session unavailable'),{status:401});
       const {data,error}=await authClient.auth.getSession();
       if(error||!data.session||data.session.user.id!==uid||gen!==state.generation||uid!==authUserId)throw Object.assign(new Error('Session unavailable'),{status:401});
+      if(dbg)dlog('session-ok');
       const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),12000);
       try{
         const result=await authClient.rpc(name,body).abortSignal(ctrl.signal);
+        if(dbg)dlog('rpc-done');
         if(result.error)throw Object.assign(new Error('Request failed'),{status:result.status,detail:String(result.error.message||'')});
         if(gen!==state.generation)throw Error('Session changed');
         return result.data;
@@ -432,8 +436,8 @@ window.SubwayLivePreview = {
     }
     async function submitPurchase(retry=false){
       const p=state.purchase;if(!p||state.purchaseBusy||(!retry&&(!purchaseValid(p)||p.uncertain||p.failure))||(retry&&!p.uncertain))return;
-      const gen=state.generation,startedAt=Date.now();state.purchaseBusy=true;updatePurchase();setPunching(true);
-      let wd;const watchdog=new Promise((_,rej)=>{wd=setTimeout(()=>rej(Object.assign(new Error('timeout'),{timeout:true})),20000);});
+      const gen=state.generation,startedAt=Date.now();dlog('submit');state.purchaseBusy=true;updatePurchase();setPunching(true);
+      let wd;const watchdog=new Promise((_,rej)=>{wd=setTimeout(()=>rej(Object.assign(new Error('timeout'),{timeout:true})),12000);});
       try{
         const id=await Promise.race([rpc('purchase_my_prediction',state.token,{p_request_key:p.key,p_quote:p.quote.quote_id,p_stake_minor:p.stake*100}),watchdog]);
         clearTimeout(wd);
@@ -441,10 +445,12 @@ window.SubwayLivePreview = {
         if(typeof id!=='string'||!id)throw Error('Unconfirmed purchase');
         completePurchase(id,p,state.generation);
       }catch(e){
-        clearTimeout(wd);
+        clearTimeout(wd);dlog('err',(e.status||'')+' '+String(e.detail||e.message||'').slice(0,40));
         if(gen!==state.generation&&state.purchase!==p)return;
         if(/beta membership required/i.test(e.detail||'')){state.purchaseBusy=false;p.uncertain=false;closePurchase();betaFullView(true);return;}
-        if(e.status===400||e.status===409||e.status===422||e.status===403||e.status===500&&!!e.detail&&/^[A-Z]/.test(e.detail)&&e.detail.length<80){p.uncertain=false;p.failure=purchaseFailureMessage(e.detail);refresh();}
+        if(e.status===400||e.status===409||e.status===422||e.status===403||e.status===500&&!!e.detail&&/^[A-Z]/.test(e.detail)&&e.detail.length<80){p.uncertain=false;p.failure=purchaseFailureMessage(e.detail);refresh();
+          // Never leave the ticket stuck on a failure message: after a moment, allow another try with a fresh request.
+          setTimeout(()=>{if(state.purchase===p&&p.failure&&!state.purchaseBusy){p.failure='';p.key=crypto.randomUUID();updateClassic();}},2500);}
         else{
           // Unknown result: check whether the ticket actually exists before asking the player to retry.
           p.uncertain=true;
@@ -720,7 +726,7 @@ window.SubwayLivePreview = {
     }
     function showToast(message){const slot=document.getElementById('toastSlot');if(!slot)return;slot.innerHTML='<div class="toast" role="status">'+safe(message)+'</div>';clearTimeout(state.toastTimer);state.toastTimer=setTimeout(()=>slot.innerHTML='',3300);}
     function missedTrain(){const p=state.purchase,host=document.getElementById('livePurchase');if(!p||!host||p.stage==='missed')return;p.stage='missed';host.innerHTML='<div class="backdrop"></div><section class="modal" role="dialog" aria-modal="true" aria-label="Market locked"><div class="market-line">'+classicBullet(p.market.route)+'<h3>You Missed Your Train!</h3></div><p>This market has already locked. No Tokens were deducted. Catch the next one!</p><button class="btn fill" id="backToLines">Back to Lines</button></section>';host.querySelector('#backToLines').onclick=()=>{closePurchase();switchTab('lines');};}
-    function priceOffer(p,q){const host=document.getElementById('livePurchase');resetFill();p.stageBeforeOffer=p.stage==='offer'?p.stageBeforeOffer:p.stage;p.stage='offer';p.offered=q;
+    function priceOffer(p,q){const host=document.getElementById('livePurchase');dlog('offer');resetFill();p.stageBeforeOffer=p.stage==='offer'?p.stageBeforeOffer:p.stage;p.stage='offer';p.offered=q;
       const gain=x=>cash(Math.floor(p.stake*100*1000000/x.ask_ppm+.5)-p.stake*100);
       const sameRounded=fmt(p.quote.ask_ppm)===fmt(q.ask_ppm);
       const offerPrice=x=>sameRounded?(x/10000).toLocaleString('en-US',{maximumFractionDigits:4})+'%':fmt(x);
@@ -797,10 +803,10 @@ window.SubwayLivePreview = {
       const finish=()=>{if(!allowed())return;finishing=true;const p=state.purchase;const sec=reduce()?'none':'height .28s ease,left .28s ease,width .28s ease,bottom .28s ease,border-radius .28s ease';fill.style.transition=sec;fill.style.opacity='1';
         if(desk&&box){fill.style.left=box.left+'px';fill.style.width=box.width+'px';fill.style.bottom=(window.innerHeight-box.bottom)+'px';fill.style.height=box.height+'px';fill.style.borderRadius=sheet?getComputedStyle(sheet).borderRadius:'14px';}
         else{fill.style.bottom='0';fill.style.left='0';fill.style.width='100vw';fill.style.height='100dvh';fill.style.borderRadius='0';}
-        setTimeout(()=>{finishing=false;if(state.purchase===p&&allowed()&&purchaseValid(p))submitPurchase();else reset();},reduce()?0:300);};
-      z.onpointerdown=e=>{if(!allowed())return;e.preventDefault();desk=isDesktop()&&!!sheet;start=performance.now();fill.style.transition='none';base=z.getBoundingClientRect();if(desk){const r=sheet.getBoundingClientRect();box={left:r.left,width:r.width,top:Math.max(0,r.top),bottom:Math.min(window.innerHeight,r.bottom),height:Math.min(window.innerHeight,r.bottom)-Math.max(0,r.top)};}y=e.clientY;id=e.pointerId;shape(0);z.setPointerCapture(id);z.classList.add('dragging');};
+        setTimeout(()=>{finishing=false;const ok=state.purchase===p&&allowed()&&purchaseValid(p);dlog('finish',ok?'submit':'abort valid='+purchaseValid(p));if(ok)submitPurchase();else reset();},reduce()?0:300);};
+      z.onpointerdown=e=>{dlog('down',allowed()?'ok':'blocked '+(state.purchase?.stage||'-')+' aria='+z.getAttribute('aria-disabled')+' busy='+state.purchaseBusy+' fail='+(state.purchase?.failure?1:0));if(!allowed())return;e.preventDefault();desk=isDesktop()&&!!sheet;start=performance.now();fill.style.transition='none';base=z.getBoundingClientRect();if(desk){const r=sheet.getBoundingClientRect();box={left:r.left,width:r.width,top:Math.max(0,r.top),bottom:Math.min(window.innerHeight,r.bottom),height:Math.min(window.innerHeight,r.bottom)-Math.max(0,r.top)};}y=e.clientY;id=e.pointerId;shape(0);z.setPointerCapture(id);z.classList.add('dragging');};
       z.onpointermove=e=>{if(y===null||id!==e.pointerId)return;e.preventDefault();shape(y-e.clientY);};
-      z.onpointerup=e=>{if(y===null||id!==e.pointerId)return;const distance=Math.max(progress,Math.min(y-e.clientY,cap())),elapsed=Math.max(1,performance.now()-start),done=distance>=threshold()||(!desk&&distance>=45&&distance/elapsed>.65);y=null;id=null;if(done&&allowed())finish();else reset();};
+      z.onpointerup=e=>{if(y===null||id!==e.pointerId)return;const distance=Math.max(progress,Math.min(y-e.clientY,cap())),elapsed=Math.max(1,performance.now()-start),done=distance>=threshold()||(!desk&&distance>=45&&distance/elapsed>.65);y=null;id=null;dlog('up','d='+Math.round(distance)+' thr='+Math.round(threshold())+' done='+done);if(done&&allowed())finish();else reset();};
       z.onpointercancel=()=>{y=null;id=null;reset();};
       z.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();if(allowed()){desk=isDesktop()&&!!sheet;if(desk){base=z.getBoundingClientRect();const r=sheet.getBoundingClientRect();box={left:r.left,width:r.width,top:Math.max(0,r.top),bottom:Math.min(window.innerHeight,r.bottom),height:Math.min(window.innerHeight,r.bottom)-Math.max(0,r.top)};}else base=z.getBoundingClientRect();finish();}}};
     }
@@ -946,7 +952,7 @@ window.SubwayLivePreview = {
     let lastBoardPoll=0,lastPortfolioPoll=0;
     setInterval(()=>{
       const t=Date.now(),now=t+state.offset;
-      if(state.tab==='lines'&&state.token){const dark=state.rows.some(r=>Date.parse(r.lock_at)>now&&!tradable(r))||(state.updated&&!state.rows.length);
+      if(state.tab==='lines'&&state.token){const live=state.rows.filter(r=>Date.parse(r.lock_at)>now),dark=!!state.updated&&(!live.length||live.every(r=>!tradable(r)));
         if(t-lastBoardPoll>=(dark?1500:5000)){lastBoardPoll=t;refresh();}}
       if(t-lastPortfolioPoll>=5000){lastPortfolioPoll=t;refreshPortfolio();}
     },500);
