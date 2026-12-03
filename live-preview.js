@@ -279,6 +279,7 @@ window.SubwayLivePreview = {
       },3500);
     }
     const sxStyle=document.createElement('style');sxStyle.id='sxV3Style';sxStyle.textContent=`
+      #swipeProgress{display:flex;align-items:center;justify-content:center;overflow:hidden}.sx-punching{font-weight:900;font-size:20px;color:#2a2000;letter-spacing:.2px;animation:sxPulse 1s ease-in-out infinite}@keyframes sxPulse{50%{opacity:.55}}
       .auth-link{display:block;margin:10px auto 0;background:none;border:0;color:var(--muted,#a7b6c8);font:inherit;font-size:14px;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:8px 10px}
       .auth-link:hover{color:#fff}.auth-link:focus-visible{outline:2px solid #FFCB23;outline-offset:2px}
       #liveLogin+#liveAuthToggle.btn{margin-top:10px}
@@ -410,25 +411,47 @@ window.SubwayLivePreview = {
       document.getElementById('liveStake').disabled=state.purchaseBusy||p.uncertain;
       document.getElementById('livePurchase').querySelectorAll('[data-stake]').forEach(b=>b.disabled=state.purchaseBusy||p.uncertain);
     }
+    const ticketRef=id=>'#'+String(id||'').replace(/-/g,'').slice(0,8).toUpperCase();
+    function setPunching(on){const f=document.getElementById('swipeProgress');if(!f)return;f.innerHTML=on?'<span class="sx-punching">Punching your ticket…</span>':'';}
+    function resetFill(){const f=document.getElementById('swipeProgress');if(f){f.style.opacity='0';f.style.height='0';f.innerHTML='';}}
+    async function findPlacedTicket(p,since){
+      try{const rows=await rpc('get_my_portfolio',state.token);
+        const hit=(Array.isArray(rows)?rows:[]).find(t=>t.market_id===p.market.market_id&&t.side===p.side&&Date.parse(t.accepted_at)>=since-20000);
+        return hit?hit.ticket_id:null;}catch{return null;}
+    }
+    function completePurchase(id,p,gen){
+      state.purchaseBusy=false;p.uncertain=false;closePurchase();resetFill();if(restored)showClassicTrain(p.market.route);
+      if(state.settlementSeen)state.settlementSeen.set(id,'OPEN');
+      showToast('Ticket punched! '+p.side+' | '+tokens(p.stake*100)+' | '+ticketRef(id));
+      // Update the Token count right away from what we know; do heavy re-renders after the train finishes.
+      const prior=Number(state.player?.available_minor);
+      if(Number.isFinite(prior))document.getElementById('headerBalance').textContent=((prior-p.stake*100)/100).toLocaleString('en-US',{maximumFractionDigits:0});
+      state.player=null;state.portfolioTab='active';state.tickets=null;
+      setTimeout(()=>{if(gen!==state.generation)return;switchTab('lines');refresh();refreshPortfolio();void checkReferral();},restored?2800:0);
+      maybeFeedbackPrompt();
+    }
     async function submitPurchase(retry=false){
       const p=state.purchase;if(!p||state.purchaseBusy||(!retry&&(!purchaseValid(p)||p.uncertain||p.failure))||(retry&&!p.uncertain))return;
-      const gen=state.generation;state.purchaseBusy=true;updatePurchase();
+      const gen=state.generation,startedAt=Date.now();state.purchaseBusy=true;updatePurchase();setPunching(true);
+      let wd;const watchdog=new Promise((_,rej)=>{wd=setTimeout(()=>rej(Object.assign(new Error('timeout'),{timeout:true})),20000);});
       try{
-        const id=await rpc('purchase_my_prediction',state.token,{p_request_key:p.key,p_quote:p.quote.quote_id,p_stake_minor:p.stake*100});
-        if(gen!==state.generation)return;
+        const id=await Promise.race([rpc('purchase_my_prediction',state.token,{p_request_key:p.key,p_quote:p.quote.quote_id,p_stake_minor:p.stake*100}),watchdog]);
+        clearTimeout(wd);
+        if(gen!==state.generation&&state.purchase!==p)return;
         if(typeof id!=='string'||!id)throw Error('Unconfirmed purchase');
-        state.purchaseBusy=false;p.uncertain=false;closePurchase();if(restored)showClassicTrain(p.market.route);
-        if(state.settlementSeen)state.settlementSeen.set(id,'OPEN');
-        showToast('Ticket punched! '+p.side+' | '+tokens(p.stake*100));setTimeout(()=>void checkReferral(),900);
-        state.player=null;document.getElementById('headerBalance').textContent='-';state.portfolioTab='active';state.tickets=null;
-        // Let the train animation start on a quiet main thread, then refresh the board.
-        setTimeout(()=>{if(gen!==state.generation)return;switchTab('lines');refresh();refreshPortfolio();},restored?450:0);maybeFeedbackPrompt();
+        completePurchase(id,p,state.generation);
       }catch(e){
-        if(gen!==state.generation)return;
-        if(/beta membership required/i.test(e.detail||'')){p.uncertain=false;closePurchase();betaFullView(true);return;}
+        clearTimeout(wd);
+        if(gen!==state.generation&&state.purchase!==p)return;
+        if(/beta membership required/i.test(e.detail||'')){state.purchaseBusy=false;p.uncertain=false;closePurchase();betaFullView(true);return;}
         if(e.status===400||e.status===409||e.status===422||e.status===403||e.status===500&&!!e.detail&&/^[A-Z]/.test(e.detail)&&e.detail.length<80){p.uncertain=false;p.failure=purchaseFailureMessage(e.detail);refresh();}
-        else {p.uncertain=true;}
-      }finally{if(gen===state.generation){state.purchaseBusy=false;const fill=document.getElementById('swipeProgress');if(fill){fill.style.opacity='0';fill.style.height='0';}updatePurchase();}}
+        else{
+          // Unknown result: check whether the ticket actually exists before asking the player to retry.
+          p.uncertain=true;
+          const found=await findPlacedTicket(p,startedAt);
+          if(found&&state.purchase===p){completePurchase(found,p,state.generation);return;}
+        }
+      }finally{clearTimeout(wd);if(gen===state.generation||state.purchase===p){state.purchaseBusy=false;resetFill();updatePurchase();}}
     }
     async function refresh(){
       if(beta.full&&!beta.is_member)return;
@@ -571,7 +594,7 @@ window.SubwayLivePreview = {
         const badge=t.status==='WON'?'win':t.status==='LOST'?'loss':done?'void':'pending';
         const question=safe(t.market_question||t.market_name||'Your prediction');
         const r=state.board.get(t.market_id), countdown=!done&&r&&status==='AWAITING'&&Date.parse(r.lock_at)>Date.now()?` \u00b7 Locks in ${lockText(r)}`:'';
-        return `<div class="ticket" data-ticket="${id}"><div class="ticket-top">${classicBullet(t.route_id||'S','small')}<div class="txt"><h3>${question} \u00b7 <span class="pick-side">${safe(t.side)}</span></h3><p>${safe(t.station_name||'Subway market')} \u00b7 Risked ${cash(minor(t.stake_minor))}${countdown}</p></div><div class="right"><span class="badge ${badge}">${safe(status)}${t.status==='WON'?' <span style="color:#FFCB23">\u2605</span>':''}</span>${done?`<strong class="${tone(t.net_minor)}" style="margin-top:6px">${signedCash(t.net_minor)}</strong>`:''}</div></div><button class="ticket-expand" data-expand-ticket="${id}" aria-expanded="${expanded}">${expanded?'\u25be':'\u25b8'} Ticket Details</button>${expanded?`<div class="ticket-detail"><p>${question}</p>${detail('Your pick',safe(t.side)+' \u00b7 '+safe(fmt(t.ask_ppm)))}${detail('Risked',cash(minor(t.stake_minor)))}${detail(done?'Net':'Potential profit',signedCash(done?t.net_minor:minor(t.gross_win_minor)-minor(t.stake_minor)),done?tone(t.net_minor):'')}${detail(done?'Returned':'Potential return',cash(minor(done?t.returned_minor:t.gross_win_minor)))}${detail('Accepted',safe(dateTime(t.accepted_at)))}${done?detail('Closed',safe(dateTime(t.closed_at)))+`<details class="history-explain" data-evidence="${id}" ${ev?'open':''}><summary>How Was This Decided?</summary>${ticketEvidence(t)}</details>`:`<div class="notice">${status==='VERIFYING'?'Checking MTA arrival evidence.':status==='LOCKED'?'Market locked. Waiting for the result.':status==='SUSPENDED'?'Trading is temporarily paused. Your existing prediction remains active.':'Awaiting event lock.'} Results settle automatically when evidence is evaluated. Cash-out is not yet available.</div>`}</div>`:''}</div>`;
+        return `<div class="ticket" data-ticket="${id}"><div class="ticket-top">${classicBullet(t.route_id||'S','small')}<div class="txt"><h3>${question} \u00b7 <span class="pick-side">${safe(t.side)}</span></h3><p>${safe(t.station_name||'Subway market')} \u00b7 Risked ${cash(minor(t.stake_minor))}${countdown}</p></div><div class="right"><span class="badge ${badge}">${safe(status)}${t.status==='WON'?' <span style="color:#FFCB23">\u2605</span>':''}</span>${done?`<strong class="${tone(t.net_minor)}" style="margin-top:6px">${signedCash(t.net_minor)}</strong>`:''}</div></div><button class="ticket-expand" data-expand-ticket="${id}" aria-expanded="${expanded}">${expanded?'\u25be':'\u25b8'} Ticket Details</button>${expanded?`<div class="ticket-detail"><p>${question}</p>${detail('Your pick',safe(t.side)+' \u00b7 '+safe(fmt(t.ask_ppm)))}${detail('Risked',cash(minor(t.stake_minor)))}${detail(done?'Net':'Potential profit',signedCash(done?t.net_minor:minor(t.gross_win_minor)-minor(t.stake_minor)),done?tone(t.net_minor):'')}${detail(done?'Returned':'Potential return',cash(minor(done?t.returned_minor:t.gross_win_minor)))}${detail('Accepted',safe(dateTime(t.accepted_at)))}${done?detail('Closed',safe(dateTime(t.closed_at)))+`<details class="history-explain" data-evidence="${id}" ${ev?'open':''}><summary>How Was This Decided?</summary>${ticketEvidence(t)}</details>`:`<div class="notice">${status==='VERIFYING'?'Checking MTA arrival evidence.':status==='LOCKED'?'Market locked. Waiting for the result.':status==='SUSPENDED'?'Trading is temporarily paused. Your existing prediction remains active.':'Awaiting event lock.'} Results settle automatically when evidence is evaluated. Cash-out is not yet available.</div>`}${detail('Ticket #',safe(ticketRef(t.ticket_id)))}</div>`:''}</div>`;
       };
       const markup=`<div class="summary-grid"><div class="summary-box"><small>Portfolio Value*</small><strong>${ready?cash(balance+risk):'\u2014'}</strong></div><div class="summary-box"><small>Available</small><strong>${cash(balance)}</strong></div><div class="summary-box"><small>At Risk</small><strong>${ready?cash(risk):'\u2014'}</strong></div></div><p class="intro-note">*Unresolved tickets are valued at their original stake, not a cash-out quote.</p><div class="segment tx-tabs" style="margin-top:18px"><button id="liveActive" class="${state.portfolioTab==='active'?'is-on':''}" aria-pressed="${state.portfolioTab==='active'}">Open &amp; Waiting${ready?' ('+active.length+')':''}</button><button id="liveHistory" class="${state.portfolioTab==='history'?'is-on':''}" aria-pressed="${state.portfolioTab==='history'}">History${ready?' ('+history.length+')':''}</button><button id="liveTransactions" class="${state.portfolioTab==='transactions'?'is-on':''}" aria-pressed="${state.portfolioTab==='transactions'}">Transactions</button></div>${state.portfolioTab==='transactions'?transactionMarkup(card):''}${state.portfolioTab!=='transactions'&&state.portfolioError?'<p role="status" class="notice">Portfolio refresh unavailable. Displayed values may be stale.</p>':''}${state.portfolioTab==='transactions'?'':!ready?'<div class="empty" role="status">Loading tickets\u2026</div>':selected.length?selected.map(card).join(''):`<div class="empty"><h3>No Tickets on the Tracks</h3><p>${state.portfolioTab==='active'?'Your next prediction is waiting in Lines.':'Settled and voided tickets will show up here.'}</p><button class="btn" id="exploreMarkets">Explore Markets \u2192</button></div>`}<p class="fineprint">Virtual Tokens only \u00b7 No real money</p>`;
       if(el.dataset.rendered===markup)return;
@@ -697,7 +720,7 @@ window.SubwayLivePreview = {
     }
     function showToast(message){const slot=document.getElementById('toastSlot');if(!slot)return;slot.innerHTML='<div class="toast" role="status">'+safe(message)+'</div>';clearTimeout(state.toastTimer);state.toastTimer=setTimeout(()=>slot.innerHTML='',3300);}
     function missedTrain(){const p=state.purchase,host=document.getElementById('livePurchase');if(!p||!host||p.stage==='missed')return;p.stage='missed';host.innerHTML='<div class="backdrop"></div><section class="modal" role="dialog" aria-modal="true" aria-label="Market locked"><div class="market-line">'+classicBullet(p.market.route)+'<h3>You Missed Your Train!</h3></div><p>This market has already locked. No Tokens were deducted. Catch the next one!</p><button class="btn fill" id="backToLines">Back to Lines</button></section>';host.querySelector('#backToLines').onclick=()=>{closePurchase();switchTab('lines');};}
-    function priceOffer(p,q){const host=document.getElementById('livePurchase');p.stageBeforeOffer=p.stage==='offer'?p.stageBeforeOffer:p.stage;p.stage='offer';p.offered=q;
+    function priceOffer(p,q){const host=document.getElementById('livePurchase');resetFill();p.stageBeforeOffer=p.stage==='offer'?p.stageBeforeOffer:p.stage;p.stage='offer';p.offered=q;
       const gain=x=>cash(Math.floor(p.stake*100*1000000/x.ask_ppm+.5)-p.stake*100);
       const sameRounded=fmt(p.quote.ask_ppm)===fmt(q.ask_ppm);
       const offerPrice=x=>sameRounded?(x/10000).toLocaleString('en-US',{maximumFractionDigits:4})+'%':fmt(x);
@@ -711,7 +734,7 @@ window.SubwayLivePreview = {
     }
     function renderClassicPurchase(){
       const p=state.purchase,host=document.getElementById('livePurchase');if(!p||!host)return;
-      host.hidden=false;document.body.classList.add('modal-open');const r=p.market;
+      host.hidden=false;document.body.classList.add('modal-open');resetFill();const r=p.market;
       const close='<button class="modal-close" id="liveCancel" aria-label="Close">&times;</button>';
       const summaries=`<div class="summary-grid detail-summary"><div class="summary-box"><small>Risk</small><strong id="classicRisk"></strong></div><div class="summary-box"><small>Return</small><strong id="classicReturn"></strong></div><div class="summary-box"><small>Profit</small><strong id="classicProfit"></strong></div></div>`;
       if(p.stage==='detail')host.innerHTML=`<div class="backdrop" data-live-dismiss></div><section class="modal" role="dialog" aria-modal="true" aria-label="Market details"><div class="modal-head minimal-modal-head">${close}</div><div class="market-line">${classicBullet(r.route)}<div><div class="card-meta">${safe(r.originalType||r.type)} &middot; Locks in <span id="classicLock">${lockText(r)}</span></div><h3>${safe(r.question)}</h3></div></div><div class="deal-prices">${['YES','NO'].map(side=>`<button class="side-select ${side==='NO'?'no ':''}${p.side===side?'selected':''}" data-side="${side}">${side}<strong>${fmt(r.quotes[side].ask_ppm)}</strong></button>`).join('')}</div><div class="stats-booth"><div class="t">&#9734; Quick Stats</div><div class="statsgrid"><div><span>Market</span><strong>${safe(r.originalType||r.type)}</strong></div><div><span>YES price</span><strong>${fmt(r.quotes.YES.ask_ppm)}</strong></div><div><span>Station</span><strong>${safe(r.station)}</strong></div></div><details class="history-explain"><summary>Historical Explanation</summary><p>Live odds are provisional estimates from MTA data. Historical calibration is not yet available.</p></details></div><label class="form-label">Tokens to risk ${tokenMark()}</label><div class="stakes">${[10,25,50,100].map(n=>`<button class="stake ${!p.custom&&p.stake===n?'selected':''}" data-stake="${n}">${tokenMark()} ${n}</button>`).join('')}<button class="stake ${p.custom?'selected':''}" id="liveOther">Other</button></div>${p.custom?`<label class="form-label" for="liveStake">Custom stake</label><input class="field" id="liveStake" type="number" min="10" max="250" step="1" inputmode="numeric" value="${Number.isFinite(p.stake)?p.stake:''}">`:''}<p id="liveQuoteStatus" class="stake-error" role="status"></p>${summaries}<button class="btn fill" id="reviewPick">Review My Pick</button><details class="market-rules"><summary>Market Rules</summary><div class="rule"><strong>Observation:</strong> Selected ${safe(r.direction)} ${safe(r.route)} train at ${safe(r.station)}.</div><div class="rule"><strong>Settlement:</strong> Conservative arrival evidence; uncertain evidence causes VOID and full refund.</div><div class="rule"><strong>Source:</strong> Live MTA data, provisional rules. Virtual Tokens only.</div></details></section>`;
