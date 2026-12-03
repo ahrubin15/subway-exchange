@@ -23,7 +23,7 @@ button{cursor:pointer}button:disabled{opacity:.5;cursor:default}
 .pause{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}.pause input{flex:1;min-width:200px}
 #msg{margin-top:8px;min-height:20px}
 </style></head><body><main>
-<header><div><h1>Founder Dashboard</h1><small>Subway Exchange · Beta ops</small></div><div><a href="./founder-research.html">Research health</a> · <a href="./?live=1">Back to game</a></div></header>
+<header><div><h1>Founder Dashboard</h1><small>Subway Exchange · Beta ops</small></div><div><a href="#feedback">Feedback</a> · <a href="./founder-research.html">Research health</a> · <a href="./?live=1">Back to game</a></div></header>
 <div id="status" class="banner">Checking founder access…</div>
 <div id="dash" hidden>
 <div class="controls"><label for="period" class="muted">Period</label><select id="period"><option value="1">Last hour</option><option value="6">Last 6 hours</option><option value="24" selected>Last 24 hours</option><option value="168">Last 7 days</option></select><button id="refresh">Refresh</button><small id="asof"></small></div>
@@ -33,6 +33,7 @@ button{cursor:pointer}button:disabled{opacity:.5;cursor:default}
 <div class="panel" style="padding:14px"><div id="pausestate"></div>
 <div class="pause"><input id="reason" maxlength="300" placeholder="Reason (required, saved to audit log)"><button id="pausebtn"></button></div><div id="msg" class="muted" role="status"></div>
 <small class="muted">Pausing blocks new tickets only. Open tickets keep settling and balances don't change.</small></div>
+<h2 id="feedback">Feedback</h2><div class="controls" style="margin-top:0"><label for="fbfilter" class="muted">Show</label><select id="fbfilter"><option value="">All</option><option value="new" selected>New</option><option value="reviewing">Reviewing</option><option value="planned">Planned</option><option value="resolved">Resolved</option><option value="closed">Closed</option></select><small id="fbmsg"></small></div><div id="fb" style="margin-top:10px"></div>
 <h2>Players</h2><div id="players"></div>
 <h2>Recent tickets</h2><div id="tickets"></div>
 </div></main>
@@ -87,9 +88,22 @@ async function load(quiet){const id=++epoch;if(!quiet){$('refresh').disabled=tru
  try{const {data:s,error:ae}=await client.auth.getSession();if(ae||!s.session)throw Error('Sign in to your founder account from the game first, then reload this page.');
   const {data,error}=await client.rpc('get_founder_beta_ops',{p_hours:Number($('period').value)});if(id!==epoch)return;
   if(error)throw Error(error.code==='42501'?'Founder access required. Sign in with your founder email.':'Dashboard data could not be loaded. Try Refresh.');
-  render(data);}
+  render(data);loadFeedback();}
  catch(e){if(id===epoch&&!cur)showStatus(e.message||'Dashboard unavailable.');else if(id===epoch)$('msg').textContent=e.message||'Refresh failed';}
  finally{if(id===epoch)$('refresh').disabled=false;}}
+
+const KINDS={bug:'Bug',feature_request:'Feature request',market_request:'Market request',confusing_experience:'Confusing',general_feedback:'General',other:'Other'};
+async function loadFeedback(){const box=$('fb');
+ try{const f=$('fbfilter').value||null;const {data,error}=await client.rpc('get_founder_feedback',{p_status:f,p_limit:50,p_before:null});if(error)throw error;
+  box.replaceChildren();if(!data||!data.length){box.append(el('p','Nothing here.','muted'));return;}
+  for(const x of data){const c=el('div',null,'panel');c.style.cssText='padding:12px;margin-bottom:10px';
+   const top=el('div');top.style.cssText='display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between';
+   top.append(el('strong',(KINDS[x.kind]||x.kind)+' · '+(x.username||'unknown player')),el('small',clock(x.created_at)+' · '+x.source_screen+' · '+x.app_version,'muted'));
+   const msg=el('p',x.message);msg.style.cssText='margin:8px 0;white-space:pre-wrap;word-break:break-word';
+   const sel=el('select');for(const o of ['new','reviewing','planned','resolved','closed']){const op=el('option',o);op.value=o;if(o===x.status)op.selected=true;sel.append(op);}
+   sel.onchange=async()=>{sel.disabled=true;try{const {error:e}=await client.rpc('founder_update_feedback',{p_id:x.id,p_status:sel.value,p_notes:null});if(e)throw e;$('fbmsg').textContent='Saved.';}catch{$('fbmsg').textContent='Could not save status.';sel.value=x.status;}finally{sel.disabled=false;}};
+   c.append(top,msg,sel);box.append(c);}
+ }catch{box.replaceChildren(el('p','Feedback could not be loaded.','bad'));}}
 async function togglePause(){const paused=!!(cur&&cur.engine&&cur.engine.paused),reason=$('reason').value.trim();
  if(!reason){$('msg').textContent='Enter a short reason first.';$('reason').focus();return;}
  if(!window.confirm(paused?'Resume trading for all players?':'Pause trading for all players now?'))return;
@@ -100,7 +114,7 @@ async function togglePause(){const paused=!!(cur&&cur.engine&&cur.engine.paused)
  finally{pb.disabled=false;}}
 try{const {createClient}=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/+esm');
  client=createClient('https://jxymdjkzbjntfbbyjdfa.supabase.co','sb_publishable_DA9X9DoNOhoBYFMdVGh7JQ_Rzk_xRPI',{auth:{storageKey:'subway-exchange-live-auth-v1',persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
- $('refresh').onclick=()=>load();$('period').onchange=()=>load();$('pausebtn').onclick=togglePause;
+ $('refresh').onclick=()=>load();$('period').onchange=()=>load();$('pausebtn').onclick=togglePause;$('fbfilter').onchange=loadFeedback;
  await load();setInterval(()=>{if(cur&&!document.hidden)load(true);},30000);}
 catch{showStatus('Unable to initialize the dashboard. Return to the game and try again.');}
 </script></body></html>
