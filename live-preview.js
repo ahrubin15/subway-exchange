@@ -422,7 +422,7 @@ window.SubwayLivePreview = {
     function completePurchase(id,p,gen){
       state.purchaseBusy=false;p.uncertain=false;closePurchase();resetFill();if(restored)showClassicTrain(p.market.route);
       if(state.settlementSeen)state.settlementSeen.set(id,'OPEN');
-      showToast('Ticket punched! '+p.side+' | '+tokens(p.stake*100)+' | '+ticketRef(id));
+      showToast('Ticket punched! '+p.side+' | '+tokens(p.stake*100));
       // Update the Token count right away from what we know; do heavy re-renders after the train finishes.
       const prior=Number(state.player?.available_minor);
       if(Number.isFinite(prior))document.getElementById('headerBalance').textContent=((prior-p.stake*100)/100).toLocaleString('en-US',{maximumFractionDigits:0});
@@ -942,7 +942,14 @@ window.SubwayLivePreview = {
 
     bootAuth();
     setInterval(()=>{if(state.token&&!document.hidden){if(state.tab==='portfolio')renderPortfolio();else if(state.tab==='lines')renderRows();}},1000);
-    setInterval(()=>{if(state.tab==='lines')refresh();refreshPortfolio();},5000);
+    // Poll every 5 s normally, but every ~1.5 s while quotes have expired so fresh prices show up almost as soon as they exist.
+    let lastBoardPoll=0,lastPortfolioPoll=0;
+    setInterval(()=>{
+      const t=Date.now(),now=t+state.offset;
+      if(state.tab==='lines'&&state.token){const dark=state.rows.some(r=>Date.parse(r.lock_at)>now&&!tradable(r))||(state.updated&&!state.rows.length);
+        if(t-lastBoardPoll>=(dark?1500:5000)){lastBoardPoll=t;refresh();}}
+      if(t-lastPortfolioPoll>=5000){lastPortfolioPoll=t;refreshPortfolio();}
+    },500);
     document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(state.tab==='portfolio')refreshPortfolio();else if(state.tab==='me'){refreshMe();refreshPortfolio();}else if(['crew','ranks'].includes(state.tab)){refreshSocial();refreshPortfolio();}else{renderRows();refresh();refreshPortfolio();}}});
     return true;
   }
