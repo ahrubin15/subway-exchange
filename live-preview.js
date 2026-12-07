@@ -12,6 +12,7 @@ window.SubwayLivePreview = {
     const bullet = '<span class="roundel small" style="--bg:#00933C;--fg:white">6</span>';
     const restored=productionHost||new URLSearchParams(location.search).get('classic')!=='0';
     const state = {token:null, rows:[], player:null, offset:0, error:'', busy:false, generation:0, updated:null,tab:'lines',portfolioTab:'active',txRows:null,txFilter:'ALL',txBusy:false,txMore:false,txError:'',txEpoch:0,txExpanded:new Set(),txUpdated:0,tickets:null,portfolioError:'',portfolioBusy:false,purchase:null,purchaseBusy:false,notice:'',board:new Map(),toastTimer:null,settlementSeen:null,expandedTickets:new Set(),evidenceTickets:new Set(),rewards:null,avatarLine:"6",receipts:null,avatarBusy:false,rewardInfo:false,meBusy:false,meError:"",meDraft:null,accountEmail:"",rewardBusy:false,crewId:null,crewPeriod:"WEEKLY",rankPeriod:"WEEKLY",rankType:"players",socialBusy:false,socialEpoch:0,crews:[],crewRows:[],rankRows:[],inviteCode:"",socialError:"",crewSettings:false};
+    const GOOGLE_ENABLED=false; // flip to true once Google sign-in is configured in Supabase
     document.title='Subway Exchange \u00b7 Live Market Preview';
     document.querySelector('.demo-strip').textContent='BETA \u00b7 LIVE MTA DATA \u00b7 VIRTUAL TOKENS \u00b7 NO REAL MONEY';
     for (const sel of ['#alertsBtn','.sticky-nav','.foot','.side']) {
@@ -71,7 +72,7 @@ window.SubwayLivePreview = {
         const screen=['lines','portfolio','me','crew','ranks'].includes(state.tab)?state.tab:'other';
         busy=true;send.disabled=true;status.textContent='Sending...';
         try{
-          await rpc('submit_my_feedback_v1',state.token,{p_request_id:requestId,p_kind:kind,p_message:message,p_screen:screen,p_app_version:'beta-1'});
+          await rpc('submit_my_feedback_v1',state.token,{p_request_id:requestId,p_kind:kind,p_message:(kind==='bug'?message+'\n\n[diag] '+diag.slice(-18).join(' | ').slice(0,700):message),p_screen:screen,p_app_version:'beta-1'});
           busy=false;host.remove();document.body.classList.remove('modal-open');showToast('Thanks! Feedback sent.');
         }catch(e){
           busy=false;send.disabled=false;
@@ -112,14 +113,18 @@ window.SubwayLivePreview = {
     }
     async function checkReferral(){try{if(await rpc('check_my_referral_reward',state.token))showToast('Referral reward: +100 Tokens');}catch{}}
     const redirectUrl=()=>{const target=new URL(productionHost?'https://subwayexchange.com/':location.origin+location.pathname);if(!productionHost)target.searchParams.set('live','1');for(const k of ['crew','ref'])if(pending[k])target.searchParams.set(k,pending[k]);return target.href;};
+    const diag=[];const dlog=(k,v='')=>{diag.push((Math.round(performance.now()/100)/10)+' '+k+(v!==''?':'+v:''));if(diag.length>30)diag.shift();};
     async function rpc(name,token,body={}){
+      const dbg=name==='purchase_my_prediction';if(dbg)dlog('rpc-start');
       const gen=state.generation,uid=authUserId;
       if(!authClient||!token||!state.token||!uid)throw Object.assign(new Error('Session unavailable'),{status:401});
       const {data,error}=await authClient.auth.getSession();
       if(error||!data.session||data.session.user.id!==uid||gen!==state.generation||uid!==authUserId)throw Object.assign(new Error('Session unavailable'),{status:401});
+      if(dbg)dlog('session-ok');
       const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),12000);
       try{
         const result=await authClient.rpc(name,body).abortSignal(ctrl.signal);
+        if(dbg)dlog('rpc-done');
         if(result.error)throw Object.assign(new Error('Request failed'),{status:result.status,detail:String(result.error.message||'')});
         if(gen!==state.generation)throw Error('Session changed');
         return result.data;
@@ -153,8 +158,18 @@ window.SubwayLivePreview = {
       if(register&&beta.full)return betaFullView(false);
       document.querySelector('.sticky-nav').hidden=true;setChrome('out');
       const signOut=document.getElementById('liveLogout');if(signOut)signOut.hidden=true;
-      main.innerHTML=`<div class="pagehead"><h1>${register?'Create Account':'Sign In'}</h1></div><div class="notice">Virtual Tokens only, no real money. Verify your email to start playing.</div><form id="liveLogin" class="shell-section"><label class="form-label" for="liveEmail">Email</label><input class="field" id="liveEmail" type="email" autocomplete="email" required><label class="form-label" for="livePassword">Password</label><input class="field" id="livePassword" type="password" autocomplete="${register?'new-password':'current-password'}" ${register?'minlength="12"':''} required>${register?'<p class="fineprint">Use at least 12 characters. Verify your email before signing in.</p>':''}<button class="btn fill" id="liveSubmit" style="margin-top:14px" type="submit" ${register?'':'disabled'}>${register?'Create Account':'Sign In'}</button>${!register?'<button class="auth-link" type="button" id="liveResendConfirmation">Resend confirmation email</button>':''}<p id="liveLoginStatus" role="status">${safe(message)}</p></form>${register?'<button class="auth-link" id="liveAuthToggle" type="button">Already have an account? Sign In</button>':'<button class="btn secondary fill" id="liveAuthToggle" type="button">Create Account</button>'}<p class="fineprint">Your session stays signed in on this browser until you sign out or it is invalidated.</p>`;
+      main.innerHTML=`<div class="pagehead"><h1>${register?'Create Account':'Sign In'}</h1></div><div class="notice">Virtual Tokens only, no real money. Verify your email to start playing.</div><form id="liveLogin" class="shell-section"><label class="form-label" for="liveEmail">Email</label><input class="field" id="liveEmail" type="email" autocomplete="email" required><label class="form-label" for="livePassword">Password</label><input class="field" id="livePassword" type="password" autocomplete="${register?'new-password':'current-password'}" ${register?'minlength="12"':''} required>${register?'<p class="fineprint">Use at least 12 characters. Verify your email before signing in.</p>':''}<button class="btn fill" id="liveSubmit" style="margin-top:14px" type="submit" ${register?'':'disabled'}>${register?'Create Account':'Sign In'}</button>${!register?'<button class="auth-link" type="button" id="liveResendConfirmation">Resend confirmation email</button>':''}<p id="liveLoginStatus" role="status">${safe(message)}</p></form>${GOOGLE_ENABLED?'<div class="auth-or" aria-hidden="true"><span>or</span></div><button class="btn secondary fill auth-google" id="liveGoogle" type="button"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span>Continue with Google</span></button>':''}${register?'<button class="auth-link" id="liveAuthToggle" type="button">Already have an account? Sign In</button>':'<button class="btn secondary fill" id="liveAuthToggle" type="button">Create Account</button>'}<p class="fineprint">Your session stays signed in on this browser until you sign out or it is invalidated.</p>`;
       document.getElementById('liveAuthToggle').onclick=()=>signInView('',!register);
+      const liveGoogle=document.getElementById('liveGoogle');if(liveGoogle)liveGoogle.onclick=async()=>{
+        // Google sign-in: redirects to Google and back to this page; Supabase restores the session on return (detectSessionInUrl) and bootAuth() enters it.
+        if(authStarting||authSigningOut||!authClient)return;
+        const btn=document.getElementById('liveGoogle'),status=document.getElementById('liveLoginStatus');
+        authStarting=true;btn.disabled=true;status.textContent='Opening Google...';
+        try{
+          const {error}=await authClient.auth.signInWithOAuth({provider:'google',options:{redirectTo:redirectUrl()}});
+          if(error)throw error;
+        }catch(err){authStarting=false;if(btn.isConnected)btn.disabled=false;if(status.isConnected)status.textContent='Google sign-in is unavailable right now. Try email instead.';}
+      };
       if(!register){
         // Sign In enables only once both fields have input; Create Account is available until then.
         const em=document.getElementById('liveEmail'),pw=document.getElementById('livePassword'),go=document.getElementById('liveSubmit'),mk=document.getElementById('liveAuthToggle');
@@ -206,7 +221,7 @@ window.SubwayLivePreview = {
         if(gen!==state.generation)return;
         await loadBeta();if(gen!==state.generation)return;
         if(beta.full&&!beta.is_member){betaFullView(true);return;}
-        renderShell();await processInvites(playerId);if(gen!==state.generation)return;await checkReferral();await collectRewards();await Promise.all([refresh(),refreshPortfolio()]);showIntro();(window.requestIdleCallback||setTimeout)(()=>{if(restored&&!document.querySelector('.train-overlay'))showClassicTrain('6',true);});
+        renderShell();await processInvites(playerId);if(gen!==state.generation)return;await checkReferral();await collectRewards();await Promise.all([refresh(),refreshPortfolio()]);if(!restoreDraft())showIntro();(window.requestIdleCallback||setTimeout)(()=>{if(restored&&!document.querySelector('.train-overlay'))showClassicTrain('6',true);});
       }catch(err){if(gen===state.generation){state.token=null;authUserId=null;state.generation++;main.innerHTML='<div class="notice">Account setup could not be completed. Your session is retained.</div><button class="btn fill" id="retryAuth">Retry</button>';document.getElementById('retryAuth').onclick=()=>location.reload();}throw err;}
     }
     async function bootAuth(){
@@ -241,6 +256,7 @@ window.SubwayLivePreview = {
         }else{
           if(data.session)await authClient.auth.signOut({scope:'local'});
           if(confirmation.attempt)clearConfirmationParameters();
+          if(guestEnabled&&!data.session&&!confirmation.attempt&&!pending.crew&&!pending.ref){guestView();return;}
           signInView(confirmation.attempt?confirmationMessage(confirmation.error):data.session?'Please verify your email before signing in.':'');
         }
       }catch(e){main.innerHTML='<div class="notice" role="status">Unable to restore authentication. Check your connection and retry. Your saved session has not been deliberately cleared.</div><button class="btn fill" id="retryAuth">Retry</button>';document.getElementById('retryAuth').onclick=()=>location.reload();}
@@ -281,7 +297,9 @@ window.SubwayLivePreview = {
     const sxStyle=document.createElement('style');sxStyle.id='sxV3Style';sxStyle.textContent=`
       #swipeProgress{display:flex;align-items:center;justify-content:center;overflow:hidden}.sx-punching{font-weight:900;font-size:20px;color:#2a2000;letter-spacing:.2px;animation:sxPulse 1s ease-in-out infinite}@keyframes sxPulse{50%{opacity:.55}}
       .auth-link{display:block;margin:10px auto 0;background:none;border:0;color:var(--muted,#a7b6c8);font:inherit;font-size:14px;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:8px 10px}
-      .auth-link:hover{color:#fff}.auth-link:focus-visible{outline:2px solid #FFCB23;outline-offset:2px}
+      .auth-link:hover{color:#fff}
+      .auth-or{display:flex;align-items:center;gap:12px;margin:14px 2px 4px;color:var(--muted,#a7b6c8);font-size:13px}.auth-or:before,.auth-or:after{content:'';flex:1;height:1px;background:rgba(255,255,255,.16)}
+      .auth-google{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:10px}.auth-google svg{flex:none}.auth-link:focus-visible{outline:2px solid #FFCB23;outline-offset:2px}
       #liveLogin+#liveAuthToggle.btn{margin-top:10px}
       .train-overlay{animation:sxFade .18s ease-out both}.train-overlay.sx-warm{opacity:.01;pointer-events:none}
       .train-overlay .train{left:-390px!important;animation:sxRoll 2.6s linear forwards!important;will-change:transform;backface-visibility:hidden}
@@ -298,6 +316,8 @@ window.SubwayLivePreview = {
       .sx-intro h2{margin:0 0 6px}.sx-lead{margin:0 0 10px;font-size:16px}.sx-steps{margin:0 0 12px;padding-left:20px;display:grid;gap:8px;line-height:1.35}
       .sx-nomoney{border:1px solid #bb9b62;background:#342c24;color:#ffe6b5;border-radius:12px;padding:10px 12px;margin:0 0 14px;font-size:14px;line-height:1.35}`;
     document.head.appendChild(sxStyle);
+    // Safety net: a yellow fill that is not being dragged, not finishing and not waiting on a purchase must never stay on screen.
+    setInterval(()=>{const f=document.getElementById('swipeProgress'),w=window.__sxSwipe;if(!f||f.style.opacity!=='1')return;if(state.purchaseBusy||(w&&(w.active||Date.now()<w.until)))return;f.style.transition='height .18s ease,opacity .18s ease';f.style.opacity='0';f.style.height='0';f.innerHTML='';dlog('sweep');},700);
     showWelcome();
     function renderShell(){
       main.innerHTML='<div class="pagehead"><div><h1>Lines</h1><p id="liveUser"></p></div></div><div class="ticker"><span>\u25cf <strong>LIVE MTA DATA</strong> \u00b7 Virtual Tokens</span></div><section class="shell-section"><div class="section-label"><h2>Choose Your Line</h2><span class="dashes"></span></div><div class="routebar"><span class="roundel" style="--bg:#00933C;--fg:white">6</span></div><div class="chiprow"><span class="chip is-on">Next Train</span></div></section><section class="shell-section"><div class="section-label"><h2>Available Markets</h2><span class="dashes"></span><button id="liveRefresh" class="tiny-action">Refresh</button></div><p id="liveStatus" role="status">Loading live markets\u2026</p><div id="liveCards" class="cards"></div><p class="fineprint">Virtual Tokens only. Independent of the MTA. Arrival evidence is evaluated using provisional rules.</p></section>';
@@ -432,8 +452,8 @@ window.SubwayLivePreview = {
     }
     async function submitPurchase(retry=false){
       const p=state.purchase;if(!p||state.purchaseBusy||(!retry&&(!purchaseValid(p)||p.uncertain||p.failure))||(retry&&!p.uncertain))return;
-      const gen=state.generation,startedAt=Date.now();state.purchaseBusy=true;updatePurchase();setPunching(true);
-      let wd;const watchdog=new Promise((_,rej)=>{wd=setTimeout(()=>rej(Object.assign(new Error('timeout'),{timeout:true})),20000);});
+      const gen=state.generation,startedAt=Date.now();dlog('submit');state.purchaseBusy=true;updatePurchase();setPunching(true);
+      let wd;const watchdog=new Promise((_,rej)=>{wd=setTimeout(()=>rej(Object.assign(new Error('timeout'),{timeout:true})),12000);});
       try{
         const id=await Promise.race([rpc('purchase_my_prediction',state.token,{p_request_key:p.key,p_quote:p.quote.quote_id,p_stake_minor:p.stake*100}),watchdog]);
         clearTimeout(wd);
@@ -441,10 +461,12 @@ window.SubwayLivePreview = {
         if(typeof id!=='string'||!id)throw Error('Unconfirmed purchase');
         completePurchase(id,p,state.generation);
       }catch(e){
-        clearTimeout(wd);
+        clearTimeout(wd);dlog('err',(e.status||'')+' '+String(e.detail||e.message||'').slice(0,40));
         if(gen!==state.generation&&state.purchase!==p)return;
         if(/beta membership required/i.test(e.detail||'')){state.purchaseBusy=false;p.uncertain=false;closePurchase();betaFullView(true);return;}
-        if(e.status===400||e.status===409||e.status===422||e.status===403||e.status===500&&!!e.detail&&/^[A-Z]/.test(e.detail)&&e.detail.length<80){p.uncertain=false;p.failure=purchaseFailureMessage(e.detail);refresh();}
+        if(e.status===400||e.status===409||e.status===422||e.status===403||e.status===500&&!!e.detail&&/^[A-Z]/.test(e.detail)&&e.detail.length<80){p.uncertain=false;p.failure=purchaseFailureMessage(e.detail);refresh();
+          // Never leave the ticket stuck on a failure message: after a moment, allow another try with a fresh request.
+          setTimeout(()=>{if(state.purchase===p&&p.failure&&!state.purchaseBusy){p.failure='';p.key=crypto.randomUUID();updateClassic();}},2500);}
         else{
           // Unknown result: check whether the ticket actually exists before asking the player to retry.
           p.uncertain=true;
@@ -720,7 +742,7 @@ window.SubwayLivePreview = {
     }
     function showToast(message){const slot=document.getElementById('toastSlot');if(!slot)return;slot.innerHTML='<div class="toast" role="status">'+safe(message)+'</div>';clearTimeout(state.toastTimer);state.toastTimer=setTimeout(()=>slot.innerHTML='',3300);}
     function missedTrain(){const p=state.purchase,host=document.getElementById('livePurchase');if(!p||!host||p.stage==='missed')return;p.stage='missed';host.innerHTML='<div class="backdrop"></div><section class="modal" role="dialog" aria-modal="true" aria-label="Market locked"><div class="market-line">'+classicBullet(p.market.route)+'<h3>You Missed Your Train!</h3></div><p>This market has already locked. No Tokens were deducted. Catch the next one!</p><button class="btn fill" id="backToLines">Back to Lines</button></section>';host.querySelector('#backToLines').onclick=()=>{closePurchase();switchTab('lines');};}
-    function priceOffer(p,q){const host=document.getElementById('livePurchase');resetFill();p.stageBeforeOffer=p.stage==='offer'?p.stageBeforeOffer:p.stage;p.stage='offer';p.offered=q;
+    function priceOffer(p,q){const host=document.getElementById('livePurchase');dlog('offer');resetFill();p.stageBeforeOffer=p.stage==='offer'?p.stageBeforeOffer:p.stage;p.stage='offer';p.offered=q;
       const gain=x=>cash(Math.floor(p.stake*100*1000000/x.ask_ppm+.5)-p.stake*100);
       const sameRounded=fmt(p.quote.ask_ppm)===fmt(q.ask_ppm);
       const offerPrice=x=>sameRounded?(x/10000).toLocaleString('en-US',{maximumFractionDigits:4})+'%':fmt(x);
@@ -794,14 +816,19 @@ window.SubwayLivePreview = {
       const threshold=()=>desk?Math.max(110,cap()*.85):Math.min(280,Math.max(155,window.innerHeight*.3));
       const shape=d=>{progress=Math.max(0,Math.min(d,cap()));fill.style.left=base.left+'px';fill.style.width=base.width+'px';fill.style.bottom=(window.innerHeight-base.bottom)+'px';fill.style.height=(base.height+progress)+'px';fill.style.opacity='1';fill.style.borderRadius='14px';z.classList.toggle('ready',progress>=threshold());};
       const reset=()=>{if(!reduce())fill.style.transition='height .18s ease,opacity .18s ease';fill.style.opacity='0';fill.style.height='0';z.classList.remove('ready','dragging');};
-      const finish=()=>{if(!allowed())return;finishing=true;const p=state.purchase;const sec=reduce()?'none':'height .28s ease,left .28s ease,width .28s ease,bottom .28s ease,border-radius .28s ease';fill.style.transition=sec;fill.style.opacity='1';
+      const finish=()=>{if(!allowed())return;finishing=true;if(window.__sxSwipe)window.__sxSwipe.until=Date.now()+900;const p=state.purchase;const sec=reduce()?'none':'height .28s ease,left .28s ease,width .28s ease,bottom .28s ease,border-radius .28s ease';fill.style.transition=sec;fill.style.opacity='1';
         if(desk&&box){fill.style.left=box.left+'px';fill.style.width=box.width+'px';fill.style.bottom=(window.innerHeight-box.bottom)+'px';fill.style.height=box.height+'px';fill.style.borderRadius=sheet?getComputedStyle(sheet).borderRadius:'14px';}
         else{fill.style.bottom='0';fill.style.left='0';fill.style.width='100vw';fill.style.height='100dvh';fill.style.borderRadius='0';}
-        setTimeout(()=>{finishing=false;if(state.purchase===p&&allowed()&&purchaseValid(p))submitPurchase();else reset();},reduce()?0:300);};
-      z.onpointerdown=e=>{if(!allowed())return;e.preventDefault();desk=isDesktop()&&!!sheet;start=performance.now();fill.style.transition='none';base=z.getBoundingClientRect();if(desk){const r=sheet.getBoundingClientRect();box={left:r.left,width:r.width,top:Math.max(0,r.top),bottom:Math.min(window.innerHeight,r.bottom),height:Math.min(window.innerHeight,r.bottom)-Math.max(0,r.top)};}y=e.clientY;id=e.pointerId;shape(0);z.setPointerCapture(id);z.classList.add('dragging');};
-      z.onpointermove=e=>{if(y===null||id!==e.pointerId)return;e.preventDefault();shape(y-e.clientY);};
-      z.onpointerup=e=>{if(y===null||id!==e.pointerId)return;const distance=Math.max(progress,Math.min(y-e.clientY,cap())),elapsed=Math.max(1,performance.now()-start),done=distance>=threshold()||(!desk&&distance>=45&&distance/elapsed>.65);y=null;id=null;if(done&&allowed())finish();else reset();};
-      z.onpointercancel=()=>{y=null;id=null;reset();};
+        setTimeout(()=>{finishing=false;const ok=state.purchase===p&&allowed()&&purchaseValid(p);dlog('finish',ok?'submit':'abort valid='+purchaseValid(p));if(ok){submitPurchase();if(!state.purchaseBusy)reset();}else reset();},reduce()?0:300);};
+      // Drag handlers live on window while a drag is active, so a release is never missed (even outside the ticket or the window).
+      const swipe=window.__sxSwipe=window.__sxSwipe||{active:false,until:0};
+      const detach=()=>{window.removeEventListener('pointermove',mv,true);window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',cancel,true);window.removeEventListener('blur',cancel);swipe.active=false;};
+      const cancel=()=>{if(y===null)return;y=null;id=null;detach();dlog('cancel');reset();};
+      const mv=e=>{if(y===null)return;if(e.pointerType==='mouse'&&e.buttons===0){up(e);return;}e.preventDefault();shape(y-e.clientY);};
+      const up=e=>{if(y===null)return;const distance=Math.max(progress,Math.min(y-e.clientY,cap())),elapsed=Math.max(1,performance.now()-start),done=distance>=threshold()||(!desk&&distance>=45&&distance/elapsed>.65);y=null;id=null;detach();dlog('up','d='+Math.round(distance)+' thr='+Math.round(threshold())+' done='+done);if(done&&allowed()){swipe.until=Date.now()+900;finish();}else reset();};
+      z.onpointerdown=e=>{dlog('down',allowed()?'ok':'blocked '+(state.purchase?.stage||'-')+' aria='+z.getAttribute('aria-disabled')+' busy='+state.purchaseBusy+' fail='+(state.purchase?.failure?1:0));if(!allowed())return;e.preventDefault();desk=isDesktop()&&!!sheet;start=performance.now();fill.style.transition='none';base=z.getBoundingClientRect();if(desk){const r=sheet.getBoundingClientRect();box={left:r.left,width:r.width,top:Math.max(0,r.top),bottom:Math.min(window.innerHeight,r.bottom),height:Math.min(window.innerHeight,r.bottom)-Math.max(0,r.top)};}y=e.clientY;id=e.pointerId;swipe.active=true;shape(0);try{z.setPointerCapture(id);}catch{}z.classList.add('dragging');
+        window.addEventListener('pointermove',mv,true);window.addEventListener('pointerup',up,true);window.addEventListener('pointercancel',cancel,true);window.addEventListener('blur',cancel);};
+      z.onpointercancel=cancel;
       z.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();if(allowed()){desk=isDesktop()&&!!sheet;if(desk){base=z.getBoundingClientRect();const r=sheet.getBoundingClientRect();box={left:r.left,width:r.width,top:Math.max(0,r.top),bottom:Math.min(window.innerHeight,r.bottom),height:Math.min(window.innerHeight,r.bottom)-Math.max(0,r.top)};}else base=z.getBoundingClientRect();finish();}}};
     }
     function showClassicTrain(route='6',warm=false){const el=document.createElement('div');el.className='train-overlay'+(warm?' sx-warm':'');el.innerHTML='<div class="train-stage"><div class="train"><div class="trainwindow"></div><div class="trainwindow"></div>'+classicBullet(route)+'<div class="trainwindow"></div></div></div><div class="train-label">TICKET PUNCHED</div>';document.body.appendChild(el);const stage=el.querySelector('.train-stage');el.style.setProperty('--sx-run',((stage?stage.offsetWidth:800)+430)+'px');setTimeout(()=>el.remove(),warm?150:2700);}
@@ -849,7 +876,7 @@ window.SubwayLivePreview = {
       const decisive=all.filter(t=>['WON','LOST'].includes(t.status));const win=decisive.length?Math.round(decisive.filter(t=>t.status==='WON').length/decisive.length*100):0;
       const draft=state.meDraft??(/^guest_/i.test(player?.username||'')?'':player?.username??'');
       const focused=document.activeElement?.id==='myName',cursor=focused?document.activeElement.selectionStart:null;
-      const markup=`<button class="btn fill" id="liveMeFeedback" type="button" style="margin-bottom:14px">Send Feedback</button><div class="profile-hero">${classicBullet(state.avatarLine,'large')}<div><h2>${safe(/^guest_/i.test(player?.username||'')?'Guest Rider':player?.username||'Your profile')}</h2><p>Beta player</p><small class="muted">${safe(state.accountEmail||'Signed-in account')}</small></div></div><div class="summary-grid"><div class="summary-box"><small>Portfolio</small><strong>${ready?cash(minor(player?.available_minor)+risk):'&mdash;'}</strong></div><div class="summary-box"><small>Weekly P/L</small><strong class="${tone(net)}">${ready?signedCash(net):'&mdash;'}</strong></div><div class="summary-box"><small>Win Rate</small><strong>${ready?win+'%':'&mdash;'}</strong></div></div><p class="intro-note">Prediction statistics. Voids excluded from win rate.</p><section class="shell-section"><div class="section-label"><h2>My Profile</h2><span class="dashes"></span></div><label class="form-label" for="myName">Username</label><div class="inputrow"><input class="field" id="myName" placeholder="Choose a username" maxlength="40" autocomplete="off" value="${safe(draft)}" ${state.meBusy?'disabled':''}><button class="btn small" id="saveName" ${state.meBusy||!player||draft===player.username||!/^[A-Za-z0-9_]{3,40}$/.test(draft)||/^guest_/i.test(draft)?'disabled':''}>Save</button></div><p class="fineprint">3&ndash;40 letters, numbers or underscores.</p></section><section class="shell-section"><div class="section-label"><h2>My Avatar</h2><span class="dashes"></span></div><p class="intro-note">Pick the subway roundel shown by your username. Change it anytime.</p><div class="avatar-grid">${Object.keys(routeColors).filter(r=>r!=='ALL').map(r=>`<button type="button" data-avatar-line="${r}" aria-label="Select ${r} avatar" aria-pressed="${state.avatarLine===r}" ${state.avatarBusy||state.meBusy||!player?'disabled':''}>${classicBullet(r)}</button>`).join('')}</div></section><section class="shell-section"><div class="section-label"><h2>My Rewards</h2><button type="button" class="info-icon" id="liveRewardsInfo" aria-label="How rewards work" aria-expanded="${state.rewardInfo}">i</button><span class="dashes"></span></div>${state.rewardInfo?'<div class="reward-info" role="region" aria-label="How rewards work"><strong>How Rewards Work</strong><p>Daily Reward: Receive 50 Tokens when you sign in each day. Resets at midnight ET.</p><p>Weekly Reward: Receive 1,000 Tokens when you sign in each week. Resets every Sunday at midnight ET.</p><p>Rewards collect automatically, once per period. Unclaimed rewards do not accumulate.</p></div>':''}${['DAILY_GRANT','WEEKLY_GRANT'].map(kind=>{const g=state.rewards?.find(x=>x.reward_kind===kind),receipt=state.receipts?.find(x=>x.reward_kind===kind),done=g?.available===false;return `<div class="reward-row"><span class="reward-check ${done?'':'pending'}" role="img" aria-label="${done?'Received':g?'Not yet received':'Checking status'}">${done?'&#9745;':'&#9744;'}</span><span>${kind==='DAILY_GRANT'?'Daily Reward':'Weekly Reward'}<small class="muted" style="display:block">Last Received: ${receipt?.last_received_at?safe(dateTime(receipt.last_received_at)):state.receipts?'Never':'Checking...'}</small><small class="muted" style="display:block">Next Reset: ${g?safe(dateTime(g.next_reset_at)):'Checking...'}</small></span><strong>${cash(kind==='DAILY_GRANT'?5000:100000)}</strong></div>`}).join('')}${state.meError&&state.meError.includes('Reward')||state.rewards?.some(g=>g.available)?`<button class="btn secondary fill" id="liveClaim" ${state.rewardBusy||state.meBusy?'disabled':''}>Collect Available Rewards</button>`:''}<p class="fineprint">Rewards collect automatically on sign-in. Reset times follow New York time.</p><button class="btn secondary fill" id="liveMeTransactions">View Transaction History</button></section><section class="shell-section"><div class="section-label"><h2>Refer a Friend</h2><span class="dashes"></span></div><p class="intro-note">You both get 100 Tokens when your friend verifies their account and makes a genuine prediction.</p><p>Friends referred: ${safe(state.referrals?.total_referrals??"—")} &middot; Qualified: ${safe(state.referrals?.qualified_referrals??"—")}</p><p>Tokens earned: ${state.referrals?cash(state.referrals.earned_minor):"&mdash;"}</p><button class="btn secondary fill" id="liveShareReferral" ${!state.referrals?.referral_code?"disabled":""}>Share Referral Link</button></section><section class="shell-section"><div class="section-label"><h2>Station Services</h2><span class="dashes"></span></div><p class="intro-note">Your account is saved on the server.</p><button class="btn secondary fill" id="liveMeRefresh" ${state.meBusy?'disabled':''}>Refresh Account</button></section>${state.meError?`<p class="notice" role="status">${safe(state.meError)}</p>`:''}`;
+      const markup=`<button class="btn fill" id="liveMeFeedback" type="button" style="margin-bottom:14px">Send Feedback</button><div class="profile-hero">${classicBullet(state.avatarLine,'large')}<div><h2>${safe(/^guest_/i.test(player?.username||'')?'Guest Rider':player?.username||'Your profile')}</h2><p>Beta player</p><small class="muted">${safe(state.accountEmail||'Signed-in account')}</small></div></div><div class="summary-grid"><div class="summary-box"><small>Portfolio</small><strong>${ready?cash(minor(player?.available_minor)+risk):'&mdash;'}</strong></div><div class="summary-box"><small>Weekly P/L</small><strong class="${tone(net)}">${ready?signedCash(net):'&mdash;'}</strong></div><div class="summary-box"><small>Win Rate</small><strong>${ready?win+'%':'&mdash;'}</strong></div></div><p class="intro-note">Prediction statistics. Voids excluded from win rate.</p><section class="shell-section"><div class="section-label"><h2>My Profile</h2><span class="dashes"></span></div><label class="form-label" for="myName">Username</label><div class="inputrow"><input class="field" id="myName" placeholder="Choose a username" maxlength="40" autocomplete="off" value="${safe(draft)}" ${state.meBusy?'disabled':''}><button class="btn small" id="saveName" ${state.meBusy||!player||draft===player.username||!/^[A-Za-z0-9_]{3,40}$/.test(draft)||/^guest_/i.test(draft)?'disabled':''}>Save</button></div><p class="fineprint">3&ndash;40 letters, numbers or underscores.</p></section><section class="shell-section"><div class="section-label"><h2>My Avatar</h2><span class="dashes"></span></div><p class="intro-note">Pick the subway roundel shown by your username. Change it anytime.</p><div class="avatar-grid">${Object.keys(routeColors).filter(r=>r!=='ALL').map(r=>`<button type="button" data-avatar-line="${r}" aria-label="Select ${r} avatar" aria-pressed="${state.avatarLine===r}" ${state.avatarBusy||state.meBusy||!player?'disabled':''}>${classicBullet(r)}</button>`).join('')}</div></section><section class="shell-section"><div class="section-label"><h2>My Rewards</h2><button type="button" class="info-icon" id="liveRewardsInfo" aria-label="How rewards work" aria-expanded="${state.rewardInfo}">i</button><span class="dashes"></span></div>${state.rewardInfo?'<div class="reward-info" role="region" aria-label="How rewards work"><strong>How Rewards Work</strong><p>Daily Reward: Receive 50 Tokens when you sign in each day. Resets at midnight ET.</p><p>Weekly Reward: Receive 1,000 Tokens when you sign in each week. Resets every Sunday at midnight ET.</p><p>Rewards collect automatically, once per period. Unclaimed rewards do not accumulate.</p></div>':''}${['DAILY_GRANT','WEEKLY_GRANT'].map(kind=>{const g=state.rewards?.find(x=>x.reward_kind===kind),receipt=state.receipts?.find(x=>x.reward_kind===kind),done=g?.available===false;return `<div class="reward-row"><span class="reward-check ${done?'':'pending'}" role="img" aria-label="${done?'Received':g?'Not yet received':'Checking status'}">${done?'&#9745;':'&#9744;'}</span><span>${kind==='DAILY_GRANT'?'Daily Reward':'Weekly Reward'}<small class="muted" style="display:block">Last Received: ${receipt?.last_received_at?safe(dateTime(receipt.last_received_at)):state.receipts?'Never':'Checking...'}</small><small class="muted" style="display:block">Next Reset: ${g?safe(dateTime(g.next_reset_at)):'Checking...'}</small></span><strong>${cash(kind==='DAILY_GRANT'?5000:100000)}</strong></div>`}).join('')}${state.meError&&state.meError.includes('Reward')||state.rewards?.some(g=>g.available)?`<button class="btn secondary fill" id="liveClaim" ${state.rewardBusy||state.meBusy?'disabled':''}>Collect Available Rewards</button>`:''}<p class="fineprint">Rewards collect automatically on sign-in. Reset times follow New York time.</p><button class="btn secondary fill" id="liveMeTransactions">View Transaction History</button></section><section class="shell-section"><div class="section-label"><h2>Refer a Friend</h2><span class="dashes"></span></div><p class="intro-note">You both get 100 Tokens when your friend verifies their account and makes a genuine prediction.</p><p>Friends referred: ${safe(state.referrals?.total_referrals??"—")} &middot; Qualified: ${safe(state.referrals?.qualified_referrals??"—")}</p><p>Tokens earned: ${state.referrals?cash(state.referrals.earned_minor):"&mdash;"}</p><button class="btn secondary fill" id="liveShareReferral" ${!state.referrals?.referral_code?"disabled":""}>Share Referral Link</button></section><section class="shell-section"><div class="section-label"><h2>Station Services</h2><span class="dashes"></span></div><p class="intro-note">Your account is saved on the server.</p><button class="btn secondary fill" id="liveMeRefresh" ${state.meBusy?'disabled':''}>Refresh Account</button></section>${state.meError?`<p class="notice" role="status">${safe(state.meError)}</p>`:''}<p class="fineprint" style="text-align:center;margin:18px 0 6px"><a href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a></p>`;
       if(el.dataset.rendered===markup)return;el.dataset.rendered=markup;el.innerHTML=markup;
       const input=el.querySelector('#myName'),save=el.querySelector('#saveName');input.oninput=()=>{state.meDraft=input.value;save.disabled=state.meBusy||!player||input.value===player.username||!/^[A-Za-z0-9_]{3,40}$/.test(input.value)||/^guest_/i.test(input.value);};save.onclick=()=>saveUsername();if(focused&&!input.disabled){input.focus({preventScroll:true});if(cursor!==null)input.setSelectionRange(cursor,cursor);}
       el.querySelector('#liveRewardsInfo').onclick=()=>{state.rewardInfo=!state.rewardInfo;renderMe();};el.querySelectorAll('[data-avatar-line]').forEach(b=>b.onclick=()=>saveAvatar(b.dataset.avatarLine));
@@ -940,13 +967,207 @@ window.SubwayLivePreview = {
     }
 
 
+    // --- Guest layer: signed-out visitors browse markets; betting asks for an account. Self-contained; kill switch: ?guest=0 or GUEST_DEFAULT=false. ---
+    const GUEST_DEFAULT=true; // kill switch: set false, or use ?guest=0 to force it off for testing
+    const guestParam=new URLSearchParams(location.search).get('guest');
+    const guestEnabled=guestParam==='0'?false:(guestParam==='1'||GUEST_DEFAULT);
+    const guest={on:false,rows:[],loaded:false,busy:false,error:'',fails:0,timer:null,tick:null,route:'ALL',type:'All Types',sig:'',pick:null,signature:''};
+    const draftKey='sx_draft_v1',draftTtl=30*60*1000;
+    const track=(name,props={})=>{try{if(typeof window.sxTrack==='function')window.sxTrack(name,props);}catch{}};
+    const guestStyle=document.createElement('style');
+    guestStyle.textContent='.gsheet{position:fixed;left:0;right:0;bottom:0;z-index:40;margin:0 auto;max-width:520px;max-height:92dvh;overflow-y:auto;background:#0B223D;border:1px solid #5F7792;border-bottom:0;border-radius:18px 18px 0 0;padding:16px 16px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -10px 40px #000a}.gsheet h3{font-family:var(--font);margin:0 0 4px;font-size:18px}.gsheet .fineprint{margin:8px 0 0}.gback{position:fixed;inset:0;z-index:39;background:#020815b8}.gbar{display:flex;align-items:center;justify-content:space-between;gap:10px}.gcode{letter-spacing:.4em;text-align:center;font-size:22px}.guest-login{min-height:36px;padding:6px 14px;font-size:13px;white-space:nowrap}';
+    document.head.appendChild(guestStyle);
+    function guestRows(){
+      const now=Date.now();
+      return guest.rows.filter(r=>lineConfig.get(r.route)?.enabled===true&&Date.parse(r.lock_at)>now&&r.quotes.YES&&r.quotes.NO&&['YES','NO'].every(s=>Date.parse(r.quotes[s].quote_expires_at)+30000>now));
+    }
+    function guestStop(){guest.on=false;clearInterval(guest.timer);clearInterval(guest.tick);guest.timer=guest.tick=null;document.getElementById('guestOverlay')?.remove();document.body.classList.remove('modal-open');}
+    function guestExit(message=''){guestStop();signInView(message);}
+    async function guestLoad(){
+      if(!guest.on||guest.busy||document.hidden||!authClient)return;
+      guest.busy=true;
+      try{
+        const ctrl=new AbortController(),t=setTimeout(()=>ctrl.abort(),12000);
+        let m,c;try{[m,c]=await Promise.all([authClient.rpc('get_open_markets').abortSignal(ctrl.signal),authClient.rpc('get_gameplay_line_config').abortSignal(ctrl.signal)]);}finally{clearTimeout(t);}
+        if(!guest.on)return;
+        if(m.error||c.error||!Array.isArray(m.data))throw Error('bad response');
+        applyLineConfig(c.data);
+        guest.rows=groupMarkets(m.data);guest.error='';guest.fails=0;guest.loaded=true;
+      }catch{
+        guest.fails++;guest.error='Live data unavailable. Retrying automatically.';
+        if(!guest.loaded&&guest.fails>=2){guest.busy=false;guestExit('');return;}
+      }
+      guest.busy=false;
+      if(guest.on)guestRender();
+    }
+    function guestView(){
+      guest.on=true;guest.loaded=false;guest.fails=0;guest.error='';guest.sig='';
+      document.querySelector('.sticky-nav').hidden=true;setChrome('out');
+      const so=document.getElementById('liveLogout');if(so)so.hidden=true;
+      main.innerHTML='<div class="pagehead"><div><h1>Lines</h1><p>Predict NYC subway arrivals. Always free to play.</p></div><button class="btn secondary guest-login" id="guestLogin" type="button">Log in</button></div><div class="ticker"><span>● <strong>LIVE MTA DATA</strong> · Virtual Tokens</span></div><section class="shell-section filters-section" id="guestFilters"></section><section class="shell-section"><p id="guestStatus" class="fineprint" role="status">Loading live markets...</p><div class="cards" id="guestCards"></div><p class="intro-note">Free to play. Tokens have no cash value.</p></section>';
+      document.getElementById('guestLogin').onclick=()=>guestExit('');
+      track('landing_view');
+      clearInterval(guest.timer);clearInterval(guest.tick);
+      guest.timer=setInterval(guestLoad,6000);
+      guest.tick=setInterval(()=>{if(!guest.on)return;for(const el of document.querySelectorAll('[data-glock]')){const r=guest.rows.find(x=>x.market_id===el.dataset.glock);if(r){const n=Math.max(0,Math.ceil((Date.parse(r.lock_at)-Date.now())/1000));el.textContent='Locks in '+Math.floor(n/60)+':'+String(n%60).padStart(2,'0');}}},1000);
+      guestLoad();
+    }
+    function guestRender(){
+      const host=document.getElementById('guestCards'),filt=document.getElementById('guestFilters');if(!host||!filt)return;
+      const rows=guestRows(),routes=new Set(rows.map(r=>r.route));
+      if(guest.route!=='ALL'&&!routes.has(guest.route))guest.route='ALL';
+      const types=new Set(['All Types',...rows.filter(r=>guest.route==='ALL'||r.route===guest.route).map(r=>r.type)]);
+      if(!types.has(guest.type))guest.type='All Types';
+      const orderedRoutes=['ALL',...Object.keys(routeColors).filter(r=>r!=='ALL'&&routes.has(r))];
+      const allTypes=[...new Set(['All Types','Next Train','Upcoming Train','Beat the MTA','Rush Hour','Line Wars',...types])];
+      const fsig=JSON.stringify([guest.route,guest.type,orderedRoutes,allTypes.map(t=>[t,types.has(t)])]);
+      if(fsig!==guest.fsig){
+        guest.fsig=fsig;const rs=filt.querySelector('.routebar')?.scrollLeft||0,ts=filt.querySelector('.chiprow')?.scrollLeft||0;
+        filt.innerHTML=`<div class="section-label"><h2>Choose Your Line</h2><span class="dashes"></span></div><div class="routebar" role="group" aria-label="Filter markets by subway line">${orderedRoutes.map(r=>`<button type="button" class="route-filter ${r===guest.route?'is-on':''}" data-route="${safe(r)}" aria-pressed="${r===guest.route}" aria-label="${r==='ALL'?'All lines':'Line '+safe(r)}">${classicBullet(r,r==='ALL'?'all':'')}</button>`).join('')}</div><div class="chiprow" role="group" aria-label="Filter markets by category">${allTypes.map(t=>`<button class="chip ${t===guest.type?'is-on':''}" data-type="${safe(t)}" aria-pressed="${t===guest.type}" ${types.has(t)?'':'disabled'}>${safe(t)}</button>`).join('')}</div>`;
+        filt.querySelector('.routebar').scrollLeft=rs;filt.querySelector('.chiprow').scrollLeft=ts;
+        filt.querySelectorAll('button:not(:disabled)').forEach(b=>b.onclick=()=>{
+          if(b.dataset.route)guest.route=guest.route===b.dataset.route?'ALL':b.dataset.route;
+          if(b.dataset.type)guest.type=guest.type===b.dataset.type?'All Types':b.dataset.type;
+          guest.fsig='';guest.sig='';guestRender();
+        });
+      }
+      const shown=rows.filter(r=>(guest.route==='ALL'||r.route===guest.route)&&(guest.type==='All Types'||r.type===guest.type));
+      const sig=JSON.stringify(shown.map(r=>[r.market_id,r.quotes.YES.ask_ppm,r.quotes.NO.ask_ppm]));
+      if(sig!==guest.sig){
+        guest.sig=sig;
+        host.innerHTML=shown.length?shown.map(r=>`<article class="market-card" data-gm="${safe(r.market_id)}" role="button" tabindex="0" aria-label="Open ${safe(r.question)}"><div class="card-flex"><div class="card-info"><div class="card-question">${classicBullet(r.route,'small')}<span class="card-title">${safe(r.question)}</span></div><div class="card-meta"><span>${safe(r.type)}</span><span class="meta-lock"> &middot; <span data-glock="${safe(r.market_id)}"></span></span></div></div><div class="card-side-buttons">${['YES','NO'].map(s=>`<button class="pricebtn ${s==='NO'?'no':''}" data-gpick="${s}">${s} <b>${fmt(r.quotes[s].ask_ppm)}</b></button>`).join('')}</div></div></article>`).join(''):`<div class="empty">${classicBullet('6')}<h3>No Trains on This Track</h3><p>Checking for live markets...</p></div>`;
+        host.querySelectorAll('[data-gm]').forEach(el=>{
+          const open=side=>{const r=guestRows().find(x=>x.market_id===el.dataset.gm);if(r)guestOpen(r,side);};
+          el.onclick=e=>open(e.target.closest('[data-gpick]')?.dataset.gpick||null);
+          el.onkeydown=e=>{if(e.target===el&&['Enter',' '].includes(e.key)){e.preventDefault();open(null);}};
+        });
+      }
+      const st=document.getElementById('guestStatus');if(st)st.textContent=guest.error||(shown.length?shown.length+' live markets':'Checking for fresh quotes...');
+      guestTickNow();guestSheetSync();
+    }
+    function guestTickNow(){for(const el of document.querySelectorAll('[data-glock]')){const r=guest.rows.find(x=>x.market_id===el.dataset.glock);if(r){const n=Math.max(0,Math.ceil((Date.parse(r.lock_at)-Date.now())/1000));el.textContent='Locks in '+Math.floor(n/60)+':'+String(n%60).padStart(2,'0');}}}
+    // Ticket (signed out): choose side and stake, then "Create an Account to Play!"
+    function guestOpen(r,side){
+      guest.pick={market:r,side:side||'YES',stake:25,custom:false,stage:'detail',signupMode:'create',msg:''};
+      track('market_opened',{line:r.route,market:r.market_id});guestSheet();
+    }
+    function guestClose(){guest.pick=null;document.getElementById('guestOverlay')?.remove();document.body.classList.remove('modal-open');}
+    const guestCurrent=()=>{const p=guest.pick;return p?guestRows().find(r=>r.market_id===p.market.market_id)||null:null;};
+    function guestSheetSync(){
+      const p=guest.pick;if(!p||p.stage!=='detail')return;
+      const r=guestCurrent();
+      if(r){p.market=r;for(const b of document.querySelectorAll('#guestOverlay [data-gside]'))b.querySelector('strong').textContent=fmt(r.quotes[b.dataset.gside].ask_ppm);}
+      const gross=Math.floor(p.stake*100*1000000/p.market.quotes[p.side].ask_ppm+.5),ok=Number.isInteger(p.stake)&&p.stake>=10&&p.stake<=250;
+      for(const [id,v] of [['gRisk',p.stake*100],['gReturn',gross],['gProfit',gross-p.stake*100]]){const el=document.getElementById(id);if(el)el.innerHTML=ok?cash(v):'—';}
+      const msg=document.getElementById('gMsg');if(msg)msg.textContent=!r?'This market just closed. Pick another.':!ok?'Enter 10-250 whole Tokens.':'';
+      const cta=document.getElementById('gCta');if(cta)cta.disabled=!r||!ok;
+      const lock=document.getElementById('gLock');if(lock){const n=Math.max(0,Math.ceil((Date.parse(p.market.lock_at)-Date.now())/1000));lock.textContent=Math.floor(n/60)+':'+String(n%60).padStart(2,'0');}
+    }
+    function guestSheet(){
+      const p=guest.pick;if(!p)return;
+      let host=document.getElementById('guestOverlay');
+      if(!host){host=document.createElement('div');host.id='guestOverlay';(document.getElementById('overlays')||document.body).appendChild(host);}
+      document.body.classList.add('modal-open');const r=p.market;
+      const prices=['YES','NO'].map(s=>`<button class="side-select ${s==='NO'?'no ':''}${p.side===s?'selected':''}" data-gside="${s}">${s}<strong>${fmt(r.quotes[s].ask_ppm)}</strong></button>`).join('');
+      host.innerHTML=`<div class="backdrop" data-gdismiss></div><section class="modal" role="dialog" aria-modal="true" aria-label="Market details"><div class="modal-head minimal-modal-head"><button class="modal-close" id="gClose" aria-label="Close">&times;</button></div><div class="market-line">${classicBullet(r.route)}<div><div class="card-meta">${safe(r.originalType||r.type)} &middot; Locks in <span id="gLock"></span></div><h3>${safe(r.question)}</h3></div></div><div class="deal-prices">${prices}</div><label class="form-label">Tokens to risk ${tokenMark()}</label><div class="stakes">${[10,25,50,100].map(n=>`<button class="stake ${!p.custom&&p.stake===n?'selected':''}" data-gstake="${n}">${tokenMark()} ${n}</button>`).join('')}<button class="stake ${p.custom?'selected':''}" id="gOther">Other</button></div>${p.custom?`<label class="form-label" for="gStake">Custom stake</label><input class="field" id="gStake" type="number" min="10" max="250" step="1" inputmode="numeric" value="${Number.isFinite(p.stake)?p.stake:''}">`:''}<p id="gMsg" class="stake-error" role="status"></p><div class="summary-grid detail-summary"><div class="summary-box"><small>Risk</small><strong id="gRisk"></strong></div><div class="summary-box"><small>Return</small><strong id="gReturn"></strong></div><div class="summary-box"><small>Profit</small><strong id="gProfit"></strong></div></div><button class="btn fill" id="gCta" type="button">Create an Account to Play!</button><p class="fineprint" style="text-align:center">Free to play. Tokens have no cash value.</p></section>`;
+      host.querySelector('[data-gdismiss]').onclick=guestClose;document.getElementById('gClose').onclick=guestClose;
+      host.querySelectorAll('[data-gside]').forEach(b=>b.onclick=()=>{p.side=b.dataset.gside;host.querySelectorAll('[data-gside]').forEach(x=>x.classList.toggle('selected',x===b));guestSheetSync();});
+      host.querySelectorAll('[data-gstake]').forEach(b=>b.onclick=()=>{p.stake=Number(b.dataset.gstake);p.custom=false;guestSheet();});
+      document.getElementById('gOther').onclick=()=>{p.custom=true;p.stake=NaN;guestSheet();document.getElementById('gStake')?.focus();};
+      const inp=document.getElementById('gStake');if(inp)inp.oninput=()=>{p.stake=inp.value===''?NaN:Number(inp.value);guestSheetSync();};
+      document.getElementById('gCta').onclick=()=>guestCta();
+      guestSheetSync();
+    }
+    function guestSaveDraft(){
+      const p=guest.pick;if(!p)return;
+      try{localStorage.setItem(draftKey,JSON.stringify({v:1,marketId:p.market.market_id,side:p.side,stake:p.stake,quoteId:p.market.quotes[p.side].quote_id,askPpm:p.market.quotes[p.side].ask_ppm,savedAt:Date.now()}));}catch{}
+    }
+    function guestCta(){
+      const p=guest.pick;if(!p)return;
+      track('ticket_cta_tap');
+      if(beta.full){track('beta_full_seen');guestStop();betaFullView(false);return;}
+      guestSaveDraft();p.stage='signup';p.mode='create';p.msg='';guestSignupSheet();
+    }
+    function guestSignupSheet(){
+      const p=guest.pick;if(!p)return;const host=document.getElementById('guestOverlay');if(!host)return;
+      track('signup_sheet_open');
+      let sheet=host.querySelector('.gsheet');if(sheet)sheet.remove();host.querySelector('.gback')?.remove();
+      const back=document.createElement('div');back.className='gback';sheet=document.createElement('section');sheet.className='gsheet';sheet.setAttribute('role','dialog');sheet.setAttribute('aria-modal','true');sheet.setAttribute('aria-label','Create an account');
+      const create=p.mode==='create';
+      sheet.innerHTML=`<div class="gbar"><h3>${create?'Create your account':'Log in'}</h3><button class="modal-close" id="gsClose" aria-label="Close" style="position:static">&times;</button></div><p class="fineprint" style="margin:0 0 10px">Your ${safe(p.side)} pick is saved. Free to play, Tokens have no cash value.</p>${GOOGLE_ENABLED?'<button class="btn secondary fill auth-google" id="gsGoogle" type="button"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.2 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.5 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z"/><path fill="#FBBC05" d="M10.5 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.8-4.7l-7.9-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.8 2.3-8.4 2.3-6.3 0-11.6-4-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg><span>Continue with Google</span></button><div class="auth-or" aria-hidden="true"><span>or</span></div>':''}<form id="gsForm"><label class="form-label" for="gsEmail">Email</label><input class="field" id="gsEmail" type="email" autocomplete="email" required><label class="form-label" for="gsPw">Password</label><input class="field" id="gsPw" type="password" autocomplete="${create?'new-password':'current-password'}" ${create?'minlength="12"':''} required>${create?'<p class="fineprint">At least 12 characters.</p>':''}<button class="btn fill" id="gsGo" type="submit" style="margin-top:12px">${create?'Create account':'Log in'}</button></form><p id="gsMsg" class="fineprint" role="status">${safe(p.msg||'')}</p><button class="auth-link" id="gsToggle" type="button">${create?'Already have an account? Log in':'New here? Create an account'}</button>`;
+      host.append(back,sheet);
+      const close=()=>{back.remove();sheet.remove();p.stage='detail';};
+      back.onclick=close;document.getElementById('gsClose').onclick=close;
+      document.getElementById('gsToggle').onclick=()=>{p.mode=create?'login':'create';p.msg='';guestSignupSheet();};
+      const gsGoogle=document.getElementById('gsGoogle');if(gsGoogle)gsGoogle.onclick=async()=>{
+        if(authStarting||authSigningOut||!authClient)return;
+        const btn=document.getElementById('gsGoogle'),msg=document.getElementById('gsMsg');
+        track('signup_method',{method:'google'});guestSaveDraft();authStarting=true;btn.disabled=true;msg.textContent='Opening Google...';
+        try{const {error}=await authClient.auth.signInWithOAuth({provider:'google',options:{redirectTo:redirectUrl()}});if(error)throw error;}
+        catch{authStarting=false;if(btn.isConnected)btn.disabled=false;if(msg.isConnected)msg.textContent='Google sign-in is unavailable right now. Try email instead.';}
+      };
+      document.getElementById('gsForm').onsubmit=async e=>{
+        e.preventDefault();if(authStarting||authSigningOut||!authClient)return;
+        const email=document.getElementById('gsEmail').value.trim(),pw=document.getElementById('gsPw'),go=document.getElementById('gsGo'),msg=document.getElementById('gsMsg');
+        authStarting=true;go.disabled=true;msg.textContent=create?'Creating account...':'Logging in...';track('signup_method',{method:'email'});
+        try{
+          if(create){
+            const {data,error}=await authClient.auth.signUp({email,password:pw.value,options:{emailRedirectTo:redirectUrl()}});if(error)throw error;
+            if(data.session&&verifiedUser(data.user)){track('signup_complete');guestStop();await enterSession(data.session);return;}
+            if(data.session)await authClient.auth.signOut({scope:'local'});
+            track('code_sent');guestCodeStep(sheet,email);
+          }else{
+            const {data,error}=await authClient.auth.signInWithPassword({email,password:pw.value});if(error||!data.session)throw error||Error('No session');
+            if(!verifiedUser(data.user)){await authClient.auth.signOut({scope:'local'});msg.textContent='Please verify your email before logging in.';return;}
+            guestStop();await enterSession(data.session);
+          }
+        }catch(err){if(msg.isConnected)msg.textContent=authErrorMessage(err,create);}
+        finally{pw.value='';authStarting=false;if(go.isConnected)go.disabled=false;}
+      };
+    }
+    function guestCodeStep(sheet,email){
+      let cool=0,timer=null;
+      sheet.innerHTML=`<div class="gbar"><h3>Check your email</h3><button class="modal-close" id="gcClose" aria-label="Close" style="position:static">&times;</button></div><p class="fineprint" style="margin:0 0 10px">We sent a 6-digit code to ${safe(email)}. Type it here to finish. You can also tap the link in the email instead.</p><form id="gcForm"><input class="field gcode" id="gcCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="------" aria-label="6-digit code" required><button class="btn fill" id="gcGo" type="submit" style="margin-top:12px">Verify and continue</button></form><p id="gcMsg" class="fineprint" role="status"></p><button class="auth-link" id="gcResend" type="button">Resend code</button>`;
+      const msg=()=>document.getElementById('gcMsg');
+      const setCool=()=>{const b=document.getElementById('gcResend');if(!b)return clearInterval(timer);b.disabled=cool>0;b.textContent=cool>0?'Resend code ('+cool+'s)':'Resend code';};
+      const startCool=()=>{cool=30;clearInterval(timer);setCool();timer=setInterval(()=>{cool--;setCool();if(cool<=0)clearInterval(timer);},1000);};startCool();
+      document.getElementById('gcClose').onclick=()=>{clearInterval(timer);document.getElementById('guestOverlay')?.querySelector('.gback')?.remove();sheet.remove();if(guest.pick)guest.pick.stage='detail';};
+      document.getElementById('gcResend').onclick=async()=>{
+        if(cool>0||authStarting||!authClient)return;authStarting=true;
+        try{const {error}=await authClient.auth.resend({type:'signup',email,options:{emailRedirectTo:redirectUrl()}});if(error)throw error;msg().textContent='New code sent. Check your inbox and spam folder.';startCool();}
+        catch(err){msg().textContent=authErrorMessage(err,true);}finally{authStarting=false;}
+      };
+      document.getElementById('gcForm').onsubmit=async e=>{
+        e.preventDefault();if(authStarting||!authClient)return;
+        const token=document.getElementById('gcCode').value.replace(/\D/g,''),go=document.getElementById('gcGo');if(token.length!==6){msg().textContent='Enter the 6-digit code.';return;}
+        authStarting=true;go.disabled=true;msg().textContent='Verifying...';
+        try{
+          const {data,error}=await authClient.auth.verifyOtp({email,token,type:'signup'});if(error||!data.session)throw error||Error('No session');
+          if(!verifiedUser(data.user||data.session.user)){await authClient.auth.signOut({scope:'local'});throw Object.assign(Error('unverified'),{code:'email_not_confirmed'});}
+          track('code_verified');track('signup_complete');clearInterval(timer);guestStop();await enterSession(data.session);return;
+        }catch(err){track('code_failed');if(msg()){msg().textContent=err?.code==='email_not_confirmed'?authErrorMessage(err):'That code did not work. Check it and try again, or resend a new one.';}}
+        finally{authStarting=false;if(go.isConnected)go.disabled=false;}
+      };
+    }
+    // After sign-in: reopen the ticket the visitor was building (never auto-places).
+    function restoreDraft(){
+      let d=null;try{d=JSON.parse(localStorage.getItem(draftKey)||'null');localStorage.removeItem(draftKey);}catch{}
+      if(!d||d.v!==1||!d.marketId||!['YES','NO'].includes(d.side)||Date.now()-Number(d.savedAt)>draftTtl)return false;
+      const r=visibleRows().find(x=>x.market_id===d.marketId);
+      if(!r||!tradable(r)){showToast('That market just closed. Pick another.');return true;}
+      openPurchase(r,d.side);
+      if(state.purchase){if(Number.isInteger(d.stake)&&d.stake>=10&&d.stake<=250){state.purchase.stake=d.stake;state.purchase.custom=![10,25,50,100].includes(d.stake);if(restored)renderClassicPurchase();}
+        if(Number(d.askPpm)&&r.quotes[d.side].ask_ppm!==Number(d.askPpm))showToast('Price updated to '+fmt(r.quotes[d.side].ask_ppm));}
+      track('ticket_restored',{price_changed:!!(Number(d.askPpm)&&r.quotes[d.side].ask_ppm!==Number(d.askPpm))});
+      return true;
+    }
     bootAuth();
     setInterval(()=>{if(state.token&&!document.hidden){if(state.tab==='portfolio')renderPortfolio();else if(state.tab==='lines')renderRows();}},1000);
     // Poll every 5 s normally, but every ~1.5 s while quotes have expired so fresh prices show up almost as soon as they exist.
     let lastBoardPoll=0,lastPortfolioPoll=0;
     setInterval(()=>{
       const t=Date.now(),now=t+state.offset;
-      if(state.tab==='lines'&&state.token){const dark=state.rows.some(r=>Date.parse(r.lock_at)>now&&!tradable(r))||(state.updated&&!state.rows.length);
+      if(state.tab==='lines'&&state.token){const live=state.rows.filter(r=>Date.parse(r.lock_at)>now),dark=!!state.updated&&(!live.length||live.every(r=>!tradable(r)));
         if(t-lastBoardPoll>=(dark?1500:5000)){lastBoardPoll=t;refresh();}}
       if(t-lastPortfolioPoll>=5000){lastPortfolioPoll=t;refreshPortfolio();}
     },500);
