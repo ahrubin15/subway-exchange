@@ -13,7 +13,7 @@ window.SubwayLivePreview = {
     const restored=productionHost||new URLSearchParams(location.search).get('classic')!=='0';
     const state = {token:null, rows:[], player:null, offset:0, error:'', busy:false, generation:0, updated:null,tab:'lines',portfolioTab:'active',txRows:null,txFilter:'ALL',txBusy:false,txMore:false,txError:'',txEpoch:0,txExpanded:new Set(),txUpdated:0,tickets:null,portfolioError:'',portfolioBusy:false,purchase:null,purchaseBusy:false,notice:'',board:new Map(),toastTimer:null,settlementSeen:null,expandedTickets:new Set(),evidenceTickets:new Set(),rewards:null,avatarLine:"6",receipts:null,avatarBusy:false,rewardInfo:false,meBusy:false,meError:"",meDraft:null,accountEmail:"",rewardBusy:false,crewId:null,crewPeriod:"WEEKLY",rankPeriod:"WEEKLY",rankType:"players",socialBusy:false,socialEpoch:0,crews:[],crewRows:[],rankRows:[],inviteCode:"",socialError:"",crewSettings:false};
     const GOOGLE_ENABLED=true; // flip to true once Google sign-in is configured in Supabase
-    document.title='Subway Exchange \u00b7 Live Market Preview';
+    document.title='Subway Exchange';
     document.querySelector('.demo-strip').textContent='BETA \u00b7 LIVE MTA DATA \u00b7 VIRTUAL TOKENS \u00b7 NO REAL MONEY';
     for (const sel of ['#alertsBtn','.sticky-nav','.foot','.side']) {
       const el=document.querySelector(sel); if(el)el.hidden=true;
