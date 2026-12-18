@@ -103,3 +103,92 @@ test('storage is per player, survives bad data and upgrades old commutes',()=>{
   assert.equal(C.reverse(old),null);
   assert.equal(data.stops['632'][0],'33 St');
 });
+
+// A pretend account shared by any number of browsers, with the same rules as migrations/0053_saved_commutes.sql.
+function account(){
+  const rows=[],log=[];
+  const a={rows,log,fail:null,async call(name,args){
+    log.push(name);await null;
+    if(a.fail)throw Object.assign(Error('Request failed'),a.fail);
+    if(name==='get_my_commutes')return structuredClone(rows);
+    const i=rows.findIndex(r=>r.commute_id===args.p_commute_id);
+    if(name==='delete_my_commute'){if(i>=0)rows.splice(i,1);return i>=0;}
+    if(i<0&&rows.length>=C.MAX)throw Object.assign(Error('Request failed'),{status:400,detail:'Commute limit reached'});
+    const row=structuredClone({commute_id:args.p_commute_id,commute_name:args.p_name,legs:args.p_legs});
+    if(i<0)rows.push(row);else rows[i]=row;
+    return args.p_commute_id;
+  }};
+  return a;
+}
+const uid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const trip=(n,to='631')=>({id:uid(n),name:'Trip '+n,legs:[leg('6','632',to)]});
+const trips=C.destinationsFor('6','640')[0].stops.map((s,i)=>({id:uid(100+i),name:'T'+i,legs:[leg('6','640',s.stop)]}));
+let made=900;
+const browser=(a,storage=memory())=>({storage,...C.createStore({storage,userId:'p',call:a.call,newId:()=>uid(made++)})});
+const seeded=list=>memory({[C.storageKey('p')]:JSON.stringify(list)});
+
+test('commutes saved before accounts are uploaded once, without duplicates',async()=>{
+  const a=account(),old={id:'short-id',name:'Old',legs:[{routes:['6'],from:'632',dir:'S'}]};
+  await a.call('save_my_commute',{p_commute_id:uid(5),p_name:'Already there',p_legs:trip(1).legs});
+  const phone=browser(a,seeded([trip(1),trip(2,'630'),old]));
+  assert.equal(phone.list().length,3,'shown before the account loads');
+  assert.deepEqual(await phone.sync(),{left:0});
+  assert.deepEqual(phone.list().map(c=>c.name),['Already there','Trip 2','Old']);
+  assert.match(a.rows[2].commute_id,/^[0-9a-f-]{36}$/,'old short IDs are replaced');
+  assert.deepEqual(C.load(phone.storage,'p'),phone.list(),'browser copy matches');
+  a.rows.length=0;await phone.sync();
+  assert.deepEqual(phone.list(),[],'removed elsewhere stays removed');
+});
+
+test('two devices share one account',async()=>{
+  const a=account(),phone=browser(a),laptop=browser(a);
+  await phone.sync();await laptop.sync();
+  await phone.put(trip(1));await laptop.sync();
+  assert.deepEqual(laptop.list(),[trip(1)]);assert.equal(laptop.place(),'account');
+  await laptop.put({...trip(1),name:'Renamed'});await phone.sync();
+  assert.equal(phone.list()[0].name,'Renamed');
+  await phone.remove(uid(1));await laptop.sync();
+  assert.deepEqual(laptop.list(),[]);
+});
+
+test('a failed change keeps the list as it was, and a retry does not duplicate',async()=>{
+  const a=account(),b=browser(a);
+  await b.sync();await b.put(trip(1));
+  a.fail={status:503};
+  await assert.rejects(b.put(trip(2,'630')));await assert.rejects(b.remove(uid(1)));await assert.rejects(b.sync());
+  assert.deepEqual(b.list(),[trip(1)]);assert.equal(b.place(),'account','an outage does not switch to browser-only');
+  a.fail=null;
+  await b.put(trip(2,'630'));await b.put(trip(2,'630'));
+  assert.equal(a.rows.length,2);
+});
+
+test('an upload that fails part way carries on next time',async()=>{
+  const a=account(),b=browser(a,seeded(trips.slice(0,3))),call=a.call;let n=0;
+  const flaky=browser({call:(name,args)=>name==='save_my_commute'&&++n===2?Promise.reject(Object.assign(Error(),{status:0})):call(name,args)},b.storage);
+  await assert.rejects(flaky.sync());assert.equal(flaky.list().length,3,'nothing is lost');
+  await flaky.sync();assert.equal(a.rows.length,3);
+});
+
+test('a full account says how many did not fit',async()=>{
+  const a=account();for(const t of trips.slice(0,5))await a.call('save_my_commute',{p_commute_id:t.id,p_name:t.name,p_legs:t.legs});
+  const b=browser(a,seeded([trips[0],trip(1),trip(2,'630')]));
+  assert.deepEqual(await b.sync(),{left:1});assert.equal(b.list().length,6);
+  await assert.rejects(b.put(trips[7]),e=>/limit/.test(e.detail));
+});
+
+test('without the backend functions, everything stays in the browser and is uploaded later',async()=>{
+  const a=account(),s=memory(),b=browser(a,s);a.fail={status:404};
+  await b.put(trip(1));await b.sync();
+  assert.equal(b.place(),'browser');assert.deepEqual(C.load(s,'p'),[trip(1)]);
+  a.fail=null;const later=browser(a,s);await later.sync();
+  assert.deepEqual(a.rows.map(r=>r.commute_id),[uid(1)]);
+  const blocked=browser(a,{getItem:()=>null,setItem(){throw Error('full');}});a.fail={status:404};
+  await assert.rejects(blocked.put(trip(1)),e=>e.reason==='storage');
+});
+
+test('a slow refresh cannot undo a save made while it was running',async()=>{
+  const a=account();let release;const gate=new Promise(r=>release=r);
+  const b=browser({call:async(n,x)=>{const r=await a.call(n,x);if(n==='get_my_commutes')await gate;return r;}});
+  const sync=b.sync(),put=b.put(trip(1));release();await Promise.all([sync,put]);
+  assert.deepEqual(b.list(),[trip(1)]);
+});

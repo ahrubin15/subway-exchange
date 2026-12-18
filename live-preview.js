@@ -357,7 +357,7 @@ window.SubwayLivePreview = {
       finally{authSigningOut=false;if(button)button.disabled=false;}
     }
     function clearLocalSession(message){
-      authUserId=null;lineConfig.clear();configSignature='';selectedRoute='ALL';selectedType='All Types';commutes=[];selectedCommute='';selectedStop='';commuteSignature='';document.getElementById('liveCommuteForm')?.remove();
+      authUserId=null;lineConfig.clear();configSignature='';selectedRoute='ALL';selectedType='All Types';commutes=[];commuteStore=null;selectedCommute='';selectedStop='';commuteSignature='';document.getElementById('liveCommuteForm')?.remove();
       document.getElementById('livePurchase')?.remove();document.body.classList.remove('modal-open');
       const token=state.token;state.generation++;state.token=null;state.rows=[];state.board.clear();clearTimeout(state.toastTimer);const toastSlot=document.getElementById('toastSlot');if(toastSlot)toastSlot.innerHTML='';state.settlementSeen=null;state.expandedTickets.clear();state.evidenceTickets.clear();state.player=null;state.error='';state.updated=null;state.busy=false;state.tickets=null;state.portfolioError='';state.portfolioBusy=false;state.tab='lines';state.portfolioTab='active';state.txRows=null;state.txFilter='ALL';state.txBusy=false;state.txMore=false;state.txError='';state.txEpoch++;state.txExpanded.clear();state.txUpdated=0;state.purchase=null;state.purchaseBusy=false;state.notice='';state.rewards=null;state.referrals=null;state.avatarLine="6";state.receipts=null;state.avatarBusy=false;state.rewardInfo=false;state.meBusy=false;state.meError='';state.meDraft=null;state.accountEmail='';state.rewardBusy=false;state.socialEpoch++;state.socialBusy=false;state.crews=[];state.crewRows=[];state.rankRows=[];state.crewId=null;state.inviteCode='';state.crewSettings=false;state.socialError='';document.getElementById('liveSocialStyle')?.remove();document.getElementById('weeklyCelebrate')?.remove();
       document.getElementById('headerBalance').textContent='\u2014';signInView(message);
@@ -480,6 +480,7 @@ window.SubwayLivePreview = {
     async function refresh(){
       if(beta.full&&!beta.is_member)return;
       if(!state.token||state.busy||state.rewardBusy||document.hidden||state.tab!=='lines')return;
+      syncCommutes();
       const gen=state.generation,token=state.token;state.busy=true;
       
       try{
@@ -716,7 +717,7 @@ window.SubwayLivePreview = {
     }
     // --- Saved commutes: rules and storage are in commutes.js; this is the UI on the Lines tab. ---
     const commuteApi=window.SubwayCommutes||null;
-    let commutes=[],selectedCommute='',selectedStop='',commuteSignature='';
+    let commutes=[],commuteStore=null,commuteCheckAt=0,selectedCommute='',selectedStop='',commuteSignature='';
     const activeCommute=()=>commutes.find(c=>c.id===selectedCommute)||null;
     const inGame=r=>lineConfig.get(r)?.enabled===true;
     const listWords=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
@@ -725,12 +726,41 @@ window.SubwayLivePreview = {
     const onCommute=(c,r)=>{const at=commuteApi.locate(c,r);return !!at&&(!selectedStop||selectedStop===at.leg+':'+at.stop);};
     function setupCommutes(filters){
       if(!commuteApi)return;
-      commutes=commuteApi.load(localStorageSafe(),authUserId);selectedCommute='';selectedStop='';commuteSignature='';
+      commuteStore=commuteApi.createStore({storage:localStorageSafe(),userId:authUserId,call:(name,args)=>rpc(name,state.token,args),newId:()=>crypto.randomUUID()});
+      commuteCheckAt=0;commutes=commuteStore.list();selectedCommute='';selectedStop='';commuteSignature='';
       const el=document.createElement('section');el.id='liveCommutes';el.className='shell-section';el.dataset.liveLines='true';
       filters.before(el);renderCommutes();
     }
     function localStorageSafe(){try{return window.localStorage;}catch{return null;}}
-    function storeCommutes(list){if(!commuteApi.save(localStorageSafe(),authUserId,list))return false;commutes=list;return true;}
+    function showCommutes(){
+      commutes=commuteStore.list();
+      if(selectedCommute&&!activeCommute()){selectedCommute='';selectedStop='';}
+      if(selectedStop&&!commuteStops(activeCommute()).includes(selectedStop))selectedStop='';
+      renderClassicRows();
+    }
+    const commuteStops=c=>c.legs.flatMap((l,i)=>commuteApi.legRide(l).stops.map(s=>i+':'+s));
+    // Loads the account's commutes, then looks for changes from other devices every few minutes while the Lines tab is open.
+    async function syncCommutes(){
+      const store=commuteStore;if(!store||Date.now()<commuteCheckAt)return;
+      commuteCheckAt=Infinity;let wait=300000;
+      try{
+        const {left}=await store.sync();if(store!==commuteStore)return;
+        if(left)showToast('Your account is full, so '+plural(left,'commute')+' from this browser could not be added.');
+        showCommutes();
+      }catch{wait=30000;}
+      finally{if(store===commuteStore)commuteCheckAt=Date.now()+wait;}
+    }
+    // Runs one change and returns '' or what went wrong, in words for the player. Returns null if they signed out meanwhile.
+    async function changeCommutes(run){
+      const store=commuteStore;
+      try{await run(store);return store===commuteStore?'':null;}
+      catch(e){
+        if(store!==commuteStore)return null;
+        if(e.reason==='storage')return 'This browser is blocking storage, so the change could not be saved.';
+        if(/limit reached/i.test(e.detail||'')){commuteCheckAt=0;syncCommutes();return 'Your account already has '+commuteApi.MAX+' commutes. Remove one first.';}
+        return 'Could not save the change. Check your connection and try again.';
+      }
+    }
     function commuteMap(c,rows){
       const open=new Map();for(const r of rows){const at=commuteApi.locate(c,r);if(at){const k=at.leg+':'+at.stop;open.set(k,(open.get(k)||0)+1);}}
       const first=c.legs[0],last=c.legs[c.legs.length-1],name=s=>safe(commuteApi.stationName(s));
@@ -758,7 +788,7 @@ window.SubwayLivePreview = {
         const key=b.dataset.commuteKey;
         if(key==='add')return openCommuteForm();
         if(key==='edit')return openCommuteForm(activeCommute());
-        if(key==='reverse'){const back=commuteApi.reverse(activeCommute());if(back&&storeCommutes(commutes.map(c=>c.id===back.id?back:c)))selectCommute(back.id);else showToast('This browser is blocking storage, so the change was not saved.');return;}
+        if(key==='reverse'){const back=commuteApi.reverse(activeCommute());b.disabled=true;changeCommutes(store=>store.put(back)).then(problem=>{if(problem===null)return;if(b.isConnected)b.disabled=false;if(problem){showToast(problem);return;}commutes=commuteStore.list();if(selectedCommute===back.id)selectCommute(back.id);else renderClassicRows();});return;}
         if(key.startsWith('stop:')){const k=key.slice(5);selectedStop=selectedStop===k?'':k;renderClassicRows();return;}
         selectCommute(selectedCommute===key?'':key);
       });
@@ -785,7 +815,7 @@ window.SubwayLivePreview = {
         '<div id="commuteLegs"></div>'+
         '<label class="form-label" for="commuteName">Name (optional)</label><input class="field" id="commuteName" maxlength="'+commuteApi.NAME_MAX+'" placeholder="Work, Home, Class..." autocomplete="off">'+
         '<p id="commuteError" role="alert"></p><button class="btn fill">Save commute</button>'+(existing?'<button type="button" class="auth-link" id="commuteDelete">Remove this commute</button>':'')+
-        '<p>Saved in this browser only, so it will not appear on your other devices.</p></form></section>';
+        '<p>'+(commuteStore.place()==='browser'?'Saved in this browser only, so it will not appear on your other devices.':'Saved to your account, so it appears wherever you sign in.')+'</p></form></section>';
       document.body.appendChild(host);document.body.classList.add('modal-open');
       const $=s=>host.querySelector(s),box=$('#commuteLegs'),name=$('#commuteName'),error=$('#commuteError');
       name.value=existing?.name||'';
@@ -843,15 +873,24 @@ window.SubwayLivePreview = {
         const items=[...host.querySelectorAll('button:not(:disabled),select:not(:disabled),input')],first=items[0],last=items[items.length-1];
         if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
       };
-      const blocked='This browser is blocking storage, so the commute could not be saved.';
+      // Waits for the save before closing, so nothing typed is lost if it fails.
+      const submit=async(button,run,done)=>{
+        if(host.dataset.busy)return;
+        const label=button.textContent;host.dataset.busy='1';button.disabled=true;button.textContent='Saving...';error.textContent='';
+        const problem=await changeCommutes(run);
+        delete host.dataset.busy;
+        if(problem===null)return;
+        commutes=commuteStore.list();
+        if(problem){button.disabled=false;button.textContent=label;if(host.isConnected)error.textContent=problem;else showToast(problem);return;}
+        done();if(host.isConnected)closeCommuteForm();
+      };
       $('form').onsubmit=e=>{
         e.preventDefault();
         const result=commuteApi.upsert(commutes,{id,name:name.value,legs});
         if(result.error){error.textContent=result.error;return;}
-        if(!storeCommutes(result.list)){error.textContent=blocked;return;}
-        selectCommute(id);closeCommuteForm();showToast(existing?'Commute updated':'Commute saved');
+        submit($('form .btn.fill:not([type])'),store=>store.put(result.list.find(c=>c.id===id)),()=>{selectCommute(id);showToast(existing?'Commute updated':'Commute saved');});
       };
-      if(existing)$('#commuteDelete').onclick=()=>{if(!storeCommutes(commutes.filter(c=>c.id!==id))){error.textContent=blocked;return;}selectCommute('');closeCommuteForm();showToast('Commute removed');};
+      if(existing)$('#commuteDelete').onclick=e=>submit(e.currentTarget,store=>store.remove(id),()=>{selectCommute('');showToast('Commute removed');});
       render();box.querySelector('button,select')?.focus({preventScroll:true});
     }
     function renderClassicRows(){

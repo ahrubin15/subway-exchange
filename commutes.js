@@ -2,7 +2,7 @@
    A commute is {id, name, legs}. A leg is one train ride: {routes, from, to}, where routes lists every line the rider
    would take for it. Direction is worked out from the stations. Commutes saved before transfers existed hold one station
    and become a leg with {routes, from, dir} and no "to".
-   Commutes live in this browser only. To sync them later, replace load() and save() with backend calls. */
+   createStore() keeps them in the player's account, with a copy in this browser so they show at once. */
 (function(root,factory){
   if(typeof module==='object'&&module.exports)module.exports=factory(require('./commute-stations.js'));
   else root.SubwayCommutes=factory(root.SubwayCommuteStations);
@@ -143,5 +143,50 @@
     return null;
   }
   const matches=(c,market)=>!!locate(c,market);
-  return {MAX,MAX_LEGS,NAME_MAX,lines,storageKey,stationName,stationsFor,destinationsFor,directionLabel,ride,legRide,alsoFor,transfersAt,connects,routesOf,isValid,describe,load,save,upsert,reverse,locate,matches};
+
+  /* Keeps a player's commutes. call(name,args) runs a backend function and throws an error with .status when it fails.
+     The account is the real copy; the browser holds a copy to show before it loads. While the backend functions do not
+     exist (status 404), everything stays in the browser. Operations run one at a time, so a slow reply to an earlier
+     one cannot undo a later one. */
+  const UUID=/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+  function createStore({storage,userId,call,newId}){
+    const uploadedKey='sx_commutes_uploaded_v1_'+userId;
+    let list=load(storage,userId),place='unknown',queue=Promise.resolve();
+    const read=k=>{try{return storage.getItem(k);}catch{return null;}},write=(k,v)=>{try{storage.setItem(k,v);}catch{}};
+    const inOrder=fn=>{const run=queue.then(fn);queue=run.catch(()=>{});return run;};
+    const missing=e=>e?.status===404;
+    const upload=c=>call('save_my_commute',{p_commute_id:c.id,p_name:c.name,p_legs:c.legs});
+    const saveHere=next=>{if(!save(storage,userId,next))throw Object.assign(new Error('Storage blocked'),{reason:'storage'});list=next;};
+    const keep=next=>{list=next;save(storage,userId,next);};
+    async function change(next,request){
+      if(place!=='browser')try{await request();place='account';keep(next());return;}catch(e){if(!missing(e))throw e;place='browser';}
+      saveHere(next());
+    }
+    return {
+      list:()=>list,
+      place:()=>place,
+      // Loads the account's commutes, first uploading the ones saved in this browser before accounts had them.
+      sync:()=>inOrder(async()=>{
+        let rows,left=0,used;
+        try{rows=await call('get_my_commutes',{});}catch(e){if(!missing(e))throw e;place='browser';return {left};}
+        if(!Array.isArray(rows))throw Error('Unexpected response');
+        const found=rows.map(r=>({id:r.commute_id,name:r.commute_name,legs:r.legs})).filter(isValid).map(c=>({id:c.id,name:c.name,legs:c.legs.map(cleanLeg)}));
+        used=rows.length;
+        if(!read(uploadedKey)){
+          for(const old of list){
+            if(found.some(c=>c.id===old.id||same(c,old)))continue;
+            if(used>=MAX){left++;continue;}
+            const c=UUID.test(old.id)?old:{...old,id:newId()};
+            await upload(c);found.push(c);used++;
+          }
+          write(uploadedKey,'1');
+        }
+        place='account';keep(found);
+        return {left};
+      }),
+      put:c=>inOrder(()=>change(()=>list.some(x=>x.id===c.id)?list.map(x=>x.id===c.id?c:x):[...list,c],()=>upload(c))),
+      remove:id=>inOrder(()=>change(()=>list.filter(c=>c.id!==id),()=>call('delete_my_commute',{p_commute_id:id})))
+    };
+  }
+  return {MAX,MAX_LEGS,NAME_MAX,lines,storageKey,stationName,stationsFor,destinationsFor,directionLabel,ride,legRide,alsoFor,transfersAt,connects,routesOf,isValid,describe,load,save,upsert,reverse,locate,matches,createStore};
 });
