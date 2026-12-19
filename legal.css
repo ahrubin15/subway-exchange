@@ -7,7 +7,7 @@ a { color:var(--accent); text-underline-offset:3px; }
 a:hover { color:#ffdf87; }
 a:focus-visible { outline:2px solid var(--accent); outline-offset:4px; border-radius:3px; }
 .legal-header { background:#171a20; border-bottom:1px solid var(--line); }
-.legal-header-inner { max-width:1200px; padding:10px 24px; margin:0 auto; min-height:70px; display:flex; align-items:center; justify-content:space-between; gap:24px; }
+.legal-header-inner { max-width:1296px; padding:10px 26px; margin:0 auto; min-height:70px; display:flex; align-items:center; justify-content:space-between; gap:24px; }
 .legal-brand { display:flex; align-items:center; flex:none; }
 .legal-brand img { width:128px; height:auto; border-radius:3px; }
 .legal-header nav { display:flex; align-items:center; gap:23px; }

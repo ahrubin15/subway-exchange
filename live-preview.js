@@ -171,6 +171,7 @@ window.SubwayLivePreview = {
     }
     const confirmationMessage=code=>code==='otp_expired'||code==='access_denied'?'Confirmation link expired or already used. If you already verified your email, sign in. Otherwise request a new confirmation email below.':'We could not complete email confirmation. If your email is already verified, sign in; otherwise request a new link.';
     function signInView(message='',register=false){
+      main.removeAttribute('data-account-page');
       if(register&&beta.full)return betaFullView(false);
       document.querySelector('.sticky-nav').hidden=true;setChrome('out');
       const signOut=document.getElementById('liveLogout');if(signOut)signOut.hidden=true;
@@ -338,6 +339,7 @@ window.SubwayLivePreview = {
     setInterval(()=>{const f=document.getElementById('swipeProgress'),w=window.__sxSwipe;if(!f||f.style.opacity!=='1')return;if(state.purchaseBusy||(w&&(w.active||Date.now()<w.until)))return;f.style.transition='height .18s ease,opacity .18s ease';f.style.opacity='0';f.style.height='0';f.innerHTML='';dlog('sweep');},700);
     showWelcome();
     function renderShell(){
+      main.removeAttribute('data-account-page');
       main.innerHTML='<div class="pagehead"><div><h1>Lines</h1><p id="liveUser"></p></div></div><div class="ticker"><span>\u25cf <strong>LIVE MTA DATA</strong> \u00b7 Virtual Tokens</span></div><section class="shell-section"><div class="section-label"><h2>Choose Your Line</h2><span class="dashes"></span></div><div class="routebar"><span class="roundel" style="--bg:#00933C;--fg:white">6</span></div><div class="chiprow"><span class="chip is-on">Next Train</span></div></section><section class="shell-section"><div class="section-label"><h2>Available Markets</h2><span class="dashes"></span><button id="liveRefresh" class="tiny-action">Refresh</button></div><p id="liveStatus" role="status">Loading live markets\u2026</p><div id="liveCards" class="cards"></div><p class="fineprint">Virtual Tokens only. Independent of the MTA. Arrival evidence is evaluated using provisional rules.</p></section>';
       setChrome('in');const signOut=document.getElementById('liveLogout');if(signOut)signOut.hidden=false;
       document.getElementById('liveRefresh').onclick=()=>refresh();
@@ -541,6 +543,7 @@ window.SubwayLivePreview = {
       if(tab!=='lines'&&state.purchase){if(state.purchaseBusy||state.purchase.uncertain)return;closePurchase();}
       if(tab!=='crew'){state.crewSettings=false;document.getElementById('liveCrewSettings')?.close();}
       state.tab=tab;
+      main.toggleAttribute('data-account-page',tab!=='lines');
       document.querySelectorAll('[data-lr-tab]').forEach(button=>button.setAttribute('aria-current',button.dataset.lrTab===tab?'page':'false'));
       scrollTop(same);
       main.querySelector('.pagehead h1').textContent=({lines:'Lines',portfolio:'Portfolio',me:'Me',crew:'Crew',ranks:'Ranks'})[tab];
@@ -1440,6 +1443,7 @@ window.SubwayLivePreview = {
       if(guest.on){guestRender();void pollGuestResults();}
     }
     function guestView(){
+      main.removeAttribute('data-account-page');
       guest.on=true;guest.loaded=false;guest.fails=0;guest.error='';guest.sig='';guest.fsig='';
       document.querySelector('.sticky-nav').hidden=true;setChrome('out');
       const so=document.getElementById('liveLogout');if(so)so.hidden=true;

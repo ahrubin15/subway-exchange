@@ -78,6 +78,7 @@
 
   function create({ safe, fmt, badge, routeColors, time, simulateHistory = false }) {
     const history = createHistory();
+    const marketContext = typeof window === 'undefined' ? null : window.SubwayMarketContext?.create({ safe });
     const samples = new WeakMap();
     const chartState = new WeakMap();
     const carousels = new WeakMap();
@@ -515,6 +516,13 @@
         if(status)bar.append(status);bar.append(action);ticket.insertBefore(bar,ticket.lastElementChild?.classList.contains('fineprint')?ticket.lastElementChild:null);
       }
       ticket.querySelectorAll('[data-side],[data-gside]').forEach(button => button.setAttribute('aria-pressed', String(button.classList.contains('selected'))));
+      const context = marketContext?.mount(market,row);
+      if(context){
+        const notes=document.createElement('section');notes.className='lr-detail-market lr-market-context-area';
+        notes.append(context,...market.querySelectorAll('.stats-booth,.market-rules'));
+        layout.classList.add('has-market-context');
+        layout.append(notes);
+      }
       syncChart(market.querySelector('.lr-chart'), row);
       if(!page && focusTicket && matchMedia('(max-width: 750px)').matches){
         requestAnimationFrame(()=>{if(!modal.isConnected)return;ticket.querySelector('.selected[data-side],.selected[data-gside]')?.focus({preventScroll:true});modal.scrollTo({top:ticket.getBoundingClientRect().top-modal.getBoundingClientRect().top+modal.scrollTop-54,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});});
@@ -535,7 +543,10 @@
     }
 
     return { record: (rows, now) => history.record(rows, now), renderBoard, decorateDetail, showReward, syncTicketSummary, enhanceCommuteMap, focusCommuteStop, updateCommuteTrains,
-      syncDetail: (host, row) => syncChart(host?.querySelector('.lr-chart'), row) };
+      syncDetail(host,row){
+        syncChart(host?.querySelector('.lr-chart'),row);
+        marketContext?.refresh(host?.querySelector('.lr-market-context'));
+      } };
   }
   return { create, createHistory, sampleHistory, closingMarket, featuredRoutes, wrap, lockLabel, secondsLeft };
 });
