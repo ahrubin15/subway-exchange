@@ -1,0 +1,192 @@
+/* Saved commutes: routes, storage, validation and market matching. No DOM and no network, so it can be tested in Node.
+   A commute is {id, name, legs}. A leg is one train ride: {routes, from, to}, where routes lists every line the rider
+   would take for it. Direction is worked out from the stations. Commutes saved before transfers existed hold one station
+   and become a leg with {routes, from, dir} and no "to".
+   createStore() keeps them in the player's account, with a copy in this browser so they show at once. */
+(function(root,factory){
+  if(typeof module==='object'&&module.exports)module.exports=factory(require('./commute-stations.js'));
+  else root.SubwayCommutes=factory(root.SubwayCommuteStations);
+})(typeof self!=='undefined'?self:this,function(data){
+  'use strict';
+  const MAX=6,MAX_LEGS=4,NAME_MAX=24;
+  const BOROUGHS={M:'Manhattan',Bk:'Brooklyn',Q:'Queens',Bx:'Bronx',SI:'Staten Island'};
+  // The 5 has two stops called Gun Hill Rd and two called Pelham Pkwy, all in the Bronx, so those use the branch.
+  const BRANCHES={208:'White Plains Rd',211:'White Plains Rd',503:'Dyre Av',504:'Dyre Av'};
+  const storageKey=userId=>'sx_commutes_v1_'+userId;
+  const norm=v=>String(v??'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+  const lines=Object.keys(data.patterns),isLine=r=>typeof r==='string'&&Object.hasOwn(data.patterns,r);
+  const runs={};for(const r of lines){runs[r]={};for(const d of ['N','S'])runs[r][d]=data.patterns[r][d].map(p=>p.split(' '));}
+  const hub=new Map();for(const g of data.transfers){const ids=g.split(' ');for(const s of ids)hub.set(s,ids);}
+  const stationName=stop=>data.stops[stop]?.[0]||'';
+
+  // Joins several runs into one list, slotting branch or local-only stops in after the stop they follow.
+  function merge(lists){
+    const out=[];
+    for(const list of lists){let at=-1;for(const s of list){const i=out.indexOf(s);if(i<0)out.splice(++at,0,s);else at=i;}}
+    return out;
+  }
+  const order=Object.fromEntries(lines.map(r=>[r,merge([...runs[r].S,...runs[r].N.map(p=>[...p].reverse())])]));
+  // Repeated names (the R has two 36 St stops) also get their borough.
+  function labelled(route,stops){
+    const count=new Map();for(const s of order[route])count.set(stationName(s),(count.get(stationName(s))||0)+1);
+    return stops.map(stop=>({stop,label:count.get(stationName(stop))>1?stationName(stop)+' ('+(BRANCHES[stop]||BOROUGHS[data.stops[stop][1]])+')':stationName(stop)}));
+  }
+  const stationsFor=route=>isLine(route)?labelled(route,order[route]):[];
+  function directionLabel(stop,dir){
+    const label=data.stops[stop]?.[dir==='N'?2:3];
+    if(!label)return dir==='N'?'Northbound':'Southbound';
+    return /^last stop$/i.test(label)?'Arriving here (last stop)':label;
+  }
+  // Where a rider can get off after boarding at this station, grouped by direction and in stop order.
+  function destinationsFor(route,from){
+    if(!isLine(route))return [];
+    return ['N','S'].map(dir=>({dir,label:directionLabel(from,dir),stops:labelled(route,merge(runs[route][dir].filter(p=>p.includes(from)).map(p=>p.slice(p.indexOf(from)+1))))})).filter(g=>g.stops.length);
+  }
+  // One line's ride between two stations: {dir, stops} including both ends, or null when it does not run that way.
+  const rides=new Map();
+  function ride(route,from,to){
+    const key=route+' '+from+' '+to;
+    if(!rides.has(key)){
+      let found=null;
+      if(isLine(route)&&from!==to)for(const dir of ['N','S'])for(const p of runs[route][dir]){const a=p.indexOf(from),b=p.indexOf(to);if(!found&&a>=0&&b>a)found={dir,stops:p.slice(a,b+1)};}
+      rides.set(key,found);
+    }
+    return rides.get(key);
+  }
+  // The whole leg. Stops come from the line that makes the most of them, so a local and an express share one list.
+  function legRide(leg){
+    if(!leg.to)return {dir:leg.dir,stops:[leg.from]};
+    const all=leg.routes.map(r=>ride(r,leg.from,leg.to)).filter(Boolean).sort((a,b)=>b.stops.length-a.stops.length);
+    return all.length?{dir:all[0].dir,stops:all[0].stops}:null;
+  }
+  const within=(a,b)=>a.stops.every(s=>b.stops.includes(s));
+  // Other lines that make the same trip on the same tracks, such as the 4 and 5 next to the 6.
+  function alsoFor(route,from,to){
+    const mine=ride(route,from,to);
+    if(!mine)return [];
+    return lines.filter(r=>{const x=r!==route&&ride(r,from,to);return x&&x.dir===mine.dir&&(within(x,mine)||within(mine,x));});
+  }
+  // Boarding choices at a station, through free transfers: [{route, from}].
+  function transfersAt(stop){
+    return lines.flatMap(route=>(hub.get(stop)||[stop]).filter(s=>order[route].includes(s)).slice(0,1).map(from=>({route,from})));
+  }
+  const connects=(a,b)=>a===b||!!hub.get(a)?.includes(b);
+
+  function validLeg(leg){
+    if(!leg||typeof leg!=='object'||!Array.isArray(leg.routes)||!leg.routes.length||!leg.routes.every(isLine)||new Set(leg.routes).size!==leg.routes.length)return false;
+    if(!leg.to)return leg.routes.length===1&&order[leg.routes[0]].includes(leg.from)&&(leg.dir==='N'||leg.dir==='S');
+    const also=alsoFor(leg.routes[0],leg.from,leg.to);
+    return !!ride(leg.routes[0],leg.from,leg.to)&&leg.routes.slice(1).every(r=>also.includes(r));
+  }
+  function isValid(c){
+    return !!c&&typeof c==='object'&&typeof c.id==='string'&&!!c.id&&typeof c.name==='string'&&!!c.name.trim()&&c.name.length<=NAME_MAX
+      &&Array.isArray(c.legs)&&c.legs.length>0&&c.legs.length<=MAX_LEGS&&c.legs.every(validLeg)&&(c.legs.length===1||c.legs.every(l=>l.to))
+      &&c.legs.every((l,i)=>!i||connects(c.legs[i-1].to,l.from));
+  }
+  const cleanLeg=l=>l.to?{routes:[...l.routes],from:l.from,to:l.to}:{routes:[...l.routes],from:l.from,dir:l.dir};
+  const upgrade=c=>c&&typeof c==='object'&&!c.legs&&c.route?{id:c.id,name:c.name,legs:[{routes:[c.route],from:c.stop,dir:c.dir}]}:c;
+  const same=(a,b)=>JSON.stringify(a.legs.map(l=>[[...l.routes].sort(),l.from,l.to||l.dir]))===JSON.stringify(b.legs.map(l=>[[...l.routes].sort(),l.from,l.to||l.dir]));
+  function defaultName(c){const l=c.legs[c.legs.length-1];return ((l.to?'To ':'')+stationName(l.to||l.from)).slice(0,NAME_MAX).trim()||'My commute';}
+  function describe(c){
+    return c.legs.map(l=>l.routes.join('/')+' train '+(l.to?'from '+stationName(l.from)+' to '+stationName(l.to):'at '+stationName(l.from)+', '+directionLabel(l.from,l.dir))).join(', then ');
+  }
+  const routesOf=c=>[...new Set(c.legs.flatMap(l=>l.routes))];
+
+  function load(storage,userId){
+    try{
+      const raw=JSON.parse(storage.getItem(storageKey(userId))||'[]');
+      return Array.isArray(raw)?raw.map(upgrade).filter(isValid).slice(0,MAX).map(c=>({id:c.id,name:c.name,legs:c.legs.map(cleanLeg)})):[];
+    }catch{return [];}
+  }
+  // Returns false when the browser refuses to store (private mode, full storage) so the UI can say so.
+  function save(storage,userId,list){
+    try{storage.setItem(storageKey(userId),JSON.stringify(list));return true;}catch{return false;}
+  }
+  // Adds or replaces (same id) a commute. Returns {list} or {error}.
+  function upsert(list,commute){
+    const legs=Array.isArray(commute.legs)?commute.legs:[];
+    const gap=legs.findIndex(l=>!l.routes?.length||!l.from||!l.to);
+    if(!legs.length||gap>=0)return {error:(legs.length>1?'Train '+(gap+1)+': ':'')+'Choose a line, where you get on and where you get off.'};
+    const c={id:commute.id,legs:legs.map(cleanLeg)};
+    c.name=String(commute.name||'').trim().slice(0,NAME_MAX).trim()||defaultName(c);
+    if(!isValid(c))return {error:'Those trains do not connect. Check your stations.'};
+    if(list.some(x=>x.id!==c.id&&same(x,c)))return {error:'You already saved this commute.'};
+    const exists=list.some(x=>x.id===c.id);
+    if(!exists&&list.length>=MAX)return {error:'You can save up to '+MAX+' commutes. Remove one first.'};
+    return {list:exists?list.map(x=>x.id===c.id?c:x):[...list,c]};
+  }
+  // The trip home: same trains, other way. Null when a line does not run back between those stations.
+  function reverse(c){
+    if(!c.legs.every(l=>l.to))return null;
+    const legs=[...c.legs].reverse().map(l=>({routes:l.routes.filter(r=>ride(r,l.to,l.from)),from:l.to,to:l.from}));
+    const back={id:c.id,name:c.name,legs};
+    if(!isValid(back))return null;
+    if(c.name===defaultName(c))back.name=defaultName(back);
+    return back;
+  }
+  // Where a market sits on a commute: {leg, stop}, or null. MTA stop IDs end in N or S for direction, such as 633N.
+  // Names are only a fallback for markets without one.
+  function locate(c,market){
+    if(!c||!market)return null;
+    for(let i=0;i<c.legs.length;i++){
+      const l=c.legs[i];
+      if(!l.routes.includes(market.route))continue;
+      const trip=l.to?ride(market.route,l.from,l.to):legRide(l);
+      if(!trip)continue;
+      const stop=trip.stops.find(s=>{
+        if(typeof market.stop==='string'&&/[NS]$/.test(market.stop))return market.stop===s+trip.dir;
+        const dir=norm(market.direction),words=trip.dir==='N'?['uptown','northbound']:['downtown','southbound'];
+        return norm(market.station)===norm(stationName(s))&&!!dir&&(words.includes(dir)||dir===norm(directionLabel(s,trip.dir)));
+      });
+      if(stop)return {leg:i,stop};
+    }
+    return null;
+  }
+  const matches=(c,market)=>!!locate(c,market);
+
+  /* Keeps a player's commutes. call(name,args) runs a backend function and throws an error with .status when it fails.
+     The account is the real copy; the browser holds a copy to show before it loads. While the backend functions do not
+     exist (status 404), everything stays in the browser. Operations run one at a time, so a slow reply to an earlier
+     one cannot undo a later one. */
+  const UUID=/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+  function createStore({storage,userId,call,newId}){
+    const uploadedKey='sx_commutes_uploaded_v1_'+userId;
+    let list=load(storage,userId),place='unknown',queue=Promise.resolve();
+    const read=k=>{try{return storage.getItem(k);}catch{return null;}},write=(k,v)=>{try{storage.setItem(k,v);}catch{}};
+    const inOrder=fn=>{const run=queue.then(fn);queue=run.catch(()=>{});return run;};
+    const missing=e=>e?.status===404;
+    const upload=c=>call('save_my_commute',{p_commute_id:c.id,p_name:c.name,p_legs:c.legs});
+    const saveHere=next=>{if(!save(storage,userId,next))throw Object.assign(new Error('Storage blocked'),{reason:'storage'});list=next;};
+    const keep=next=>{list=next;save(storage,userId,next);};
+    async function change(next,request){
+      if(place!=='browser')try{await request();place='account';keep(next());return;}catch(e){if(!missing(e))throw e;place='browser';}
+      saveHere(next());
+    }
+    return {
+      list:()=>list,
+      place:()=>place,
+      // Loads the account's commutes, first uploading the ones saved in this browser before accounts had them.
+      sync:()=>inOrder(async()=>{
+        let rows,left=0,used;
+        try{rows=await call('get_my_commutes',{});}catch(e){if(!missing(e))throw e;place='browser';return {left};}
+        if(!Array.isArray(rows))throw Error('Unexpected response');
+        const found=rows.map(r=>({id:r.commute_id,name:r.commute_name,legs:r.legs})).filter(isValid).map(c=>({id:c.id,name:c.name,legs:c.legs.map(cleanLeg)}));
+        used=rows.length;
+        if(!read(uploadedKey)){
+          for(const old of list){
+            if(found.some(c=>c.id===old.id||same(c,old)))continue;
+            if(used>=MAX){left++;continue;}
+            const c=UUID.test(old.id)?old:{...old,id:newId()};
+            await upload(c);found.push(c);used++;
+          }
+          write(uploadedKey,'1');
+        }
+        place='account';keep(found);
+        return {left};
+      }),
+      put:c=>inOrder(()=>change(()=>list.some(x=>x.id===c.id)?list.map(x=>x.id===c.id?c:x):[...list,c],()=>upload(c))),
+      remove:id=>inOrder(()=>change(()=>list.filter(c=>c.id!==id),()=>call('delete_my_commute',{p_commute_id:id})))
+    };
+  }
+  return {MAX,MAX_LEGS,NAME_MAX,lines,storageKey,stationName,stationsFor,destinationsFor,directionLabel,ride,legRide,alsoFor,transfersAt,connects,routesOf,isValid,describe,load,save,upsert,reverse,locate,matches,createStore};
+});

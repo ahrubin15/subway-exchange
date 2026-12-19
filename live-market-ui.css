@@ -39,6 +39,12 @@
 .sx-live-redesign .lr-pass-ticket div>span { color:#b8b0a1; font-size:11px; }
 .sx-live-redesign .lr-pass-result { color:#e6c47e; font-size:12px; white-space:nowrap; }
 .sx-live-redesign .lr-pass-result.won { color:#80dfae; }.sx-live-redesign .lr-pass-result.lost { color:#f49fa5; }
+.sx-live-redesign #liveCommutes { margin:0 0 15px; }
+.sx-live-redesign #liveCommutes .commute-map { border:1px solid #383e48; border-radius:13px; background:linear-gradient(145deg,#23272e,#1a1d22); }
+.sx-live-redesign #liveCommutes .commute-stop i { background:#20242b; }
+.sx-live-redesign #liveCommutes .commute-stop:not(:disabled):hover,.sx-live-redesign #liveCommutes .commute-stop.is-on { background:#30343e; }
+.sx-live-redesign #liveCommutes .commute-stop.is-end i { background:#f1f2f3; border-color:#252930; }
+.sx-live-redesign #liveCommuteForm .commute-edit { background:#20242b; border-color:#414753; border-left-color:var(--train); }
 .sx-live-redesign .shell-section.filters-section { margin:0 0 12px; }
 .sx-live-redesign .filters-section .section-label { margin:0 0 5px; }
 .sx-live-redesign .filters-section .section-label h2 { font-size:16px; }

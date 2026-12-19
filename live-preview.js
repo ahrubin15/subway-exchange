@@ -18,7 +18,7 @@ window.SubwayLivePreview = {
     for (const sel of ['#alertsBtn','.sticky-nav','.foot','.side']) {
       const el=document.querySelector(sel); if(el)el.hidden=true;
     }
-    const app=document.querySelector('.app'); if(app)app.style.gridTemplateColumns='minmax(0,760px)';
+    const app=document.querySelector('.app'); if(app)app.style.gridTemplateColumns='minmax(0,1fr)';
     const box=document.querySelector('.tokenbox');
     if(box){
       box.title='Backend available Tokens (rounded for display)';
@@ -243,7 +243,10 @@ window.SubwayLivePreview = {
       const confirmation=confirmationReturn();
       main.innerHTML='<div class="notice" role="status">Restoring your session...</div>';
       try{
-        const {createClient}=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/+esm');
+        // Local test mode (no sign-in, pretend account) exists only on localhost. See local-test.js.
+        const localTest=['localhost','127.0.0.1'].includes(location.hostname)&&new URLSearchParams(location.search).get('test')==='1';
+        if(localTest)document.querySelector('.demo-strip').textContent='LOCAL TEST ACCOUNT · LIVE MARKET QUOTES · SIMULATED ACCOUNT TOKENS';
+        const {createClient}=await import(localTest?'./local-test.js':'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/+esm');
         authClient=createClient(url,key,{auth:{storageKey:authStorageKey,persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
         authClient.auth.onAuthStateChange((event,session)=>{
           // Do not await Supabase calls inside this callback (the SDK holds an auth lock).
@@ -370,7 +373,7 @@ window.SubwayLivePreview = {
       finally{authSigningOut=false;if(button)button.disabled=false;}
     }
     function clearLocalSession(message){
-      authUserId=null;lineConfig.clear();configSignature='';selectedRoute='ALL';selectedType='All Types';
+      authUserId=null;lineConfig.clear();configSignature='';selectedRoute='ALL';selectedType='All Types';commutes=[];commuteStore=null;selectedCommute='';selectedStop='';commuteSignature='';document.getElementById('liveCommuteForm')?.remove();
       document.getElementById('livePurchase')?.remove();document.body.classList.remove('modal-open');
       const token=state.token;state.generation++;state.token=null;state.rows=[];state.board.clear();clearTimeout(state.toastTimer);const toastSlot=document.getElementById('toastSlot');if(toastSlot)toastSlot.innerHTML='';state.settlementSeen=null;state.expandedTickets.clear();state.evidenceTickets.clear();state.player=null;state.error='';state.updated=null;state.busy=false;state.tickets=null;state.portfolioError='';state.portfolioBusy=false;state.tab='lines';state.portfolioTab='active';state.txRows=null;state.txFilter='ALL';state.txBusy=false;state.txMore=false;state.txError='';state.txEpoch++;state.txExpanded.clear();state.txUpdated=0;state.purchase=null;state.purchaseBusy=false;state.notice='';state.rewards=null;state.referrals=null;state.avatarLine="6";state.receipts=null;state.avatarBusy=false;state.rewardInfo=false;state.meBusy=false;state.meError='';state.meDraft=null;state.accountEmail='';state.rewardBusy=false;state.socialEpoch++;state.socialBusy=false;state.crews=[];state.crewRows=[];state.rankRows=[];state.crewId=null;state.inviteCode='';state.crewSettings=false;state.socialError='';document.getElementById('liveSocialStyle')?.remove();document.getElementById('weeklyCelebrate')?.remove();
       document.getElementById('headerBalance').textContent='\u2014';signInView(message);
@@ -401,10 +404,10 @@ window.SubwayLivePreview = {
         if(!['test','p5_beta'].includes(r.environment)||!Object.hasOwn(routeColors,r.route_id)||r.route_id==='ALL'||!r.research_market_id||!['YES','NO'].includes(q.side)||!Number.isInteger(q.ask_ppm)||q.ask_ppm<1||q.ask_ppm>999999||!q.quote_id||!q.market_id||!Number.isFinite(Date.parse(q.quote_expires_at))||!Number.isFinite(Date.parse(q.lock_at)))continue;
         const originalCode=r.market_type||'NEXT_TRAIN',currentCode=q.current_market_type??originalCode;
         if(currentCode!==originalCode&&!(originalCode==='UPCOMING_TRAIN'&&currentCode==='NEXT_TRAIN')){invalid.add(q.market_id);continue;}
-        const next={market_id:q.market_id,question:r.question||q.market_name,station:r.station_name,direction:r.direction,route:r.route_id,type:typeLabel(currentCode),originalType:typeLabel(originalCode),lock_at:q.lock_at,outcome_deadline:q.outcome_deadline,quotes:{}};
+        const next={market_id:q.market_id,question:r.question||q.market_name,station:r.station_name,direction:r.direction,route:r.route_id,stop:r.stop_id,type:typeLabel(currentCode),originalType:typeLabel(originalCode),lock_at:q.lock_at,outcome_deadline:q.outcome_deadline,quotes:{}};
         if(!grouped.has(q.market_id))grouped.set(q.market_id,next);
         const m=grouped.get(q.market_id);
-        if(m.quotes[q.side]||['question','station','direction','route','type','originalType','lock_at','outcome_deadline'].some(k=>m[k]!==next[k])){invalid.add(q.market_id);continue;}
+        if(m.quotes[q.side]||['question','station','direction','route','stop','type','originalType','lock_at','outcome_deadline'].some(k=>m[k]!==next[k])){invalid.add(q.market_id);continue;}
         m.quotes[q.side]=q;
       }
       return [...grouped.values()].filter(r=>!invalid.has(r.market_id)&&r.quotes.YES&&r.quotes.NO);
@@ -493,6 +496,7 @@ window.SubwayLivePreview = {
     async function refresh(){
       if(beta.full&&!beta.is_member)return;
       if(!state.token||state.busy||state.rewardBusy||document.hidden||state.tab!=='lines')return;
+      syncCommutes();
       const gen=state.generation,token=state.token;state.busy=true;
       
       try{
@@ -705,13 +709,14 @@ window.SubwayLivePreview = {
       if(!types.has(selectedType))selectedType='All Types';
       const allTypes=[...new Set(['All Types','Next Train','Upcoming Train','Beat the MTA','Rush Hour','Line Wars',...types])];
       const orderedRoutes=['ALL',...Object.keys(routeColors).filter(r=>r!=='ALL'&&routes.has(r))];
-      const signature=JSON.stringify([selectedRoute,selectedType,orderedRoutes.map(r=>[r,routeColors[r]]),allTypes.map(t=>[t,types.has(t)])]);
+      const signature=JSON.stringify([selectedRoute,selectedCommute,selectedType,orderedRoutes.map(r=>[r,routeColors[r]]),allTypes.map(t=>[t,types.has(t)])]);
       if(signature===configSignature&&el.querySelector('.routebar'))return;
       configSignature=signature;
       const routeScroll=el.querySelector('.routebar')?.scrollLeft||0,typeScroll=el.querySelector('.chiprow')?.scrollLeft||0;
-      el.innerHTML=`<div class="section-label"><h2>Choose Your Line</h2><span class="dashes"></span></div><div class="routebar" role="group" aria-label="Filter markets by subway line">${orderedRoutes.map(r=>`<button type="button" class="route-filter ${r===selectedRoute?'is-on':''}" data-route="${safe(r)}" aria-pressed="${r===selectedRoute}" aria-label="${r==='ALL'?'All lines':'Line '+safe(r)}">${classicBullet(r,r==='ALL'?'all':'')}</button>`).join('')}</div><div class="chiprow" role="group" aria-label="Filter markets by category">${allTypes.map(t=>`<button class="chip ${t===selectedType?'is-on':''}" data-type="${safe(t)}" aria-pressed="${t===selectedType}" ${types.has(t)?'':'disabled'}>${safe(t)}</button>`).join('')}</div>`;
+      el.innerHTML=`<div class="section-label"><h2>Choose Your Line</h2><span class="dashes"></span></div><div class="routebar" role="group" aria-label="Filter markets by subway line">${orderedRoutes.map(r=>`<button type="button" class="route-filter ${r===selectedRoute&&!selectedCommute?'is-on':''}" data-route="${safe(r)}" aria-pressed="${r===selectedRoute&&!selectedCommute}" aria-label="${r==='ALL'?'All lines':'Line '+safe(r)}">${classicBullet(r,r==='ALL'?'all':'')}</button>`).join('')}</div><div class="chiprow" role="group" aria-label="Filter markets by category">${allTypes.map(t=>`<button class="chip ${t===selectedType?'is-on':''}" data-type="${safe(t)}" aria-pressed="${t===selectedType}" ${types.has(t)?'':'disabled'}>${safe(t)}</button>`).join('')}</div>`;
       el.querySelector('.routebar').scrollLeft=routeScroll;el.querySelector('.chiprow').scrollLeft=typeScroll;
       el.querySelectorAll('button:not(:disabled)').forEach(b=>b.onclick=()=>{
+        if(b.dataset.route){selectedCommute='';selectedStop='';}
         if(b.dataset.route)selectedRoute=selectedRoute===b.dataset.route?'ALL':b.dataset.route;
         if(b.dataset.type)selectedType=selectedType===b.dataset.type?'All Types':b.dataset.type;
         renderLineFilters();renderClassicRows();
@@ -725,26 +730,207 @@ window.SubwayLivePreview = {
     function restoreLines(){
       const sections=main.querySelectorAll('[data-live-lines]');
       sections[0].classList.add('filters-section');
+      setupCommutes(sections[0]);
       if(liveUI){const featured=document.createElement('section');featured.id='boardFeatured';featured.dataset.liveLines='true';featured.className='lr-featured';featured.hidden=true;sections[0].before(featured);}
       renderLineFilters();
       sections[1].innerHTML='<div class="sx-market-tools"><label class="sx-market-search"><span>Search markets</span><input type="search" id="liveMarketSearch" class="field" placeholder="Find a station or train"></label><button id="liveRefresh" class="tiny-action">Refresh</button></div><p id="liveStatus" class="fineprint" role="status"></p><div id="liveCards"></div><p class="intro-note">Live beta markets. Available lines and types update automatically.</p>';
       const search=document.getElementById('liveMarketSearch');search.value=marketSearch;search.oninput=()=>{marketSearch=search.value;renderClassicRows();};
       document.getElementById('liveRefresh').onclick=()=>refresh();
-      const style=document.createElement('style');style.textContent='[hidden]{display:none!important}.route-filter:disabled,.chip:disabled{opacity:.4;cursor:not-allowed}#livePurchase .rh-swipe{touch-action:none}#livePurchase .rh-swipe[aria-disabled="true"]{opacity:.5;pointer-events:none}';document.head.appendChild(style);
+      const style=document.createElement('style');style.textContent='[hidden]{display:none!important}.route-filter:disabled,.chip:disabled{opacity:.4;cursor:not-allowed}#livePurchase .rh-swipe{touch-action:none}#livePurchase .rh-swipe[aria-disabled="true"]{opacity:.5;pointer-events:none}.commute-chip{display:inline-flex;align-items:center;gap:7px;min-height:44px;font-size:13px}.commute-chip .roundel,.commute-leg-head .roundel{margin:0}.commute-chip b{opacity:.75}.commute-bullets{display:inline-flex;gap:3px}.commute-add{border-style:dashed}.commute-hint{margin:6px 0 9px;color:var(--muted);font-size:13px;line-height:1.45}.commute-map{margin-top:10px;border:1px solid #314960;border-radius:13px;background:#0e2338;padding:12px 0 4px}.commute-map>.commute-hint{margin-inline:14px}.commute-map-head{display:flex;align-items:center;gap:8px;padding:0 14px 10px;flex-wrap:wrap}.commute-map-head strong{flex:1 1 180px;font-size:15px;line-height:1.3}@media(max-width:600px){.commute-map-head strong{flex-basis:100%}}.commute-map .tiny-action,.commute-edit .tiny-action{min-height:36px;font-size:12px}.commute-strip{display:grid;gap:8px;padding:0 0 8px}.commute-leg{min-width:0}.commute-leg+.commute-leg{border-top:1px dashed #46637b;padding-top:8px}.commute-leg-head{display:flex;align-items:center;gap:4px;font-size:12px;font-weight:700;color:#c9d4df;min-height:28px;padding:0 14px;flex-wrap:wrap}.commute-leg-head span:last-child{margin-left:4px}.commute-leg-head em{font-style:normal;color:var(--gold2)}.commute-stops{display:flex;overflow-x:auto;padding:0 8px;scrollbar-width:thin;scrollbar-color:#58748d transparent;overscroll-behavior-x:contain}.commute-stop{position:relative;flex:1 0 80px;max-width:130px;padding:34px 4px 8px;border:0;border-radius:10px;background:none;color:#f6f2e7;font:inherit;font-size:12px;line-height:1.25;text-align:center;display:flex;flex-direction:column;align-items:center;gap:4px}.commute-stop:before{content:"";position:absolute;top:15px;left:0;right:0;height:6px;background:var(--train)}.commute-stop:first-child:before{left:50%}.commute-stop:last-child:before{right:50%}.commute-stop:only-child:before{display:none}.commute-stop i{position:absolute;top:11px;left:50%;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#0e2338;border:3px solid #f6f2e7;box-sizing:border-box}.commute-stop.is-end i{top:8px;width:20px;height:20px;margin-left:-10px;background:#f6f2e7;border-color:#0e2338;box-shadow:0 0 0 2px #f6f2e7}.commute-stop.is-end span{font-weight:800}.commute-stop span{overflow-wrap:anywhere}.commute-stop b{color:var(--gold2);font-size:12px;white-space:nowrap}.commute-stop:disabled{color:#a6b6c7;cursor:default;opacity:1}.commute-stop:not(:disabled):hover{background:#1b3650}.commute-stop.is-on{background:#27405a;box-shadow:inset 0 0 0 2px var(--gold)}.commute-stop:focus-visible{outline:2px solid var(--gold2);outline-offset:-2px}.commute-edit{position:relative;min-width:0;margin:0 0 12px;padding:10px 12px 12px 18px;border:1px solid #38536a;border-left:6px solid var(--train);border-radius:12px}.commute-edit legend{float:left;width:100%;padding:0 84px 0 0;font-size:15px;font-weight:800;line-height:1.35;min-height:40px;display:flex;align-items:center}.commute-edit legend~*{clear:both}.commute-edit .commute-drop{position:absolute;top:6px;right:8px}.commute-lines{display:flex;flex-wrap:wrap;gap:4px}.commute-lines .is-off .roundel{opacity:.5}.commute-picked{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;color:#c9d4df}.commute-picked span:not(.roundel){flex:1}#liveCommuteForm .field{min-height:46px}#liveCommuteForm #commuteError{color:#ffb5b5;min-height:20px;margin:8px 0;font-size:13px}#boardEmpty .btn{margin-top:4px}.app #main>:is(#livePortfolio,#liveCrew,#liveRanks,#liveMe){max-width:760px}@media(min-width:700px){.commute-stops{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));row-gap:10px;overflow:visible}.commute-stop{max-width:none}}@media(min-width:951px){#liveCards .cards{grid-template-columns:repeat(2,minmax(0,1fr))}}';document.head.appendChild(style);
+    }
+    // --- Saved commutes: rules and storage are in commutes.js; this is the UI on the Lines tab. ---
+    const commuteApi=window.SubwayCommutes||null;
+    let commutes=[],commuteStore=null,commuteCheckAt=0,selectedCommute='',selectedStop='',commuteSignature='';
+    const activeCommute=()=>commutes.find(c=>c.id===selectedCommute)||null;
+    const inGame=r=>lineConfig.get(r)?.enabled===true;
+    const listWords=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
+    const plural=(n,word)=>n+' '+word+(n===1?'':'s');
+    // selectedStop is '' for the whole commute, or leg number and stop ID, such as "0:631".
+    const onCommute=(c,r)=>{const at=commuteApi.locate(c,r);return !!at&&(!selectedStop||selectedStop===at.leg+':'+at.stop);};
+    function setupCommutes(filters){
+      if(!commuteApi)return;
+      commuteStore=commuteApi.createStore({storage:localStorageSafe(),userId:authUserId,call:(name,args)=>rpc(name,state.token,args),newId:()=>crypto.randomUUID()});
+      commuteCheckAt=0;commutes=commuteStore.list();selectedCommute='';selectedStop='';commuteSignature='';
+      const el=document.createElement('section');el.id='liveCommutes';el.className='shell-section';el.dataset.liveLines='true';
+      filters.before(el);renderCommutes();
+    }
+    function localStorageSafe(){try{return window.localStorage;}catch{return null;}}
+    function showCommutes(){
+      commutes=commuteStore.list();
+      if(selectedCommute&&!activeCommute()){selectedCommute='';selectedStop='';}
+      if(selectedStop&&!commuteStops(activeCommute()).includes(selectedStop))selectedStop='';
+      renderClassicRows();
+    }
+    const commuteStops=c=>c.legs.flatMap((l,i)=>commuteApi.legRide(l).stops.map(s=>i+':'+s));
+    // Loads the account's commutes, then looks for changes from other devices every few minutes while the Lines tab is open.
+    async function syncCommutes(){
+      const store=commuteStore;if(!store||Date.now()<commuteCheckAt)return;
+      commuteCheckAt=Infinity;let wait=300000;
+      try{
+        const {left}=await store.sync();if(store!==commuteStore)return;
+        if(left)showToast('Your account is full, so '+plural(left,'commute')+' from this browser could not be added.');
+        showCommutes();
+      }catch{wait=30000;}
+      finally{if(store===commuteStore)commuteCheckAt=Date.now()+wait;}
+    }
+    // Runs one change and returns '' or what went wrong, in words for the player. Returns null if they signed out meanwhile.
+    async function changeCommutes(run){
+      const store=commuteStore;
+      try{await run(store);return store===commuteStore?'':null;}
+      catch(e){
+        if(store!==commuteStore)return null;
+        if(e.reason==='storage')return 'This browser is blocking storage, so the change could not be saved.';
+        if(/limit reached/i.test(e.detail||'')){commuteCheckAt=0;syncCommutes();return 'Your account already has '+commuteApi.MAX+' commutes. Remove one first.';}
+        return 'Could not save the change. Check your connection and try again.';
+      }
+    }
+    function commuteMap(c,rows){
+      const open=new Map();for(const r of rows){const at=commuteApi.locate(c,r);if(at){const k=at.leg+':'+at.stop;open.set(k,(open.get(k)||0)+1);}}
+      const first=c.legs[0],last=c.legs[c.legs.length-1],name=s=>safe(commuteApi.stationName(s));
+      return '<div class="commute-map"><div class="commute-map-head"><strong>'+(first.to?name(first.from)+' to '+name(last.to):name(first.from))+'</strong>'+
+        (commuteApi.reverse(c)?'<button type="button" class="tiny-action" data-commute-key="reverse">Switch direction</button>':'')+'<button type="button" class="tiny-action" data-commute-key="edit">Edit</button></div>'+
+        '<div class="commute-strip" role="group" aria-label="Stations on this commute">'+c.legs.map((l,i)=>{
+          const trip=commuteApi.legRide(l),off=l.routes.filter(r=>!inGame(r));
+          return '<div class="commute-leg" style="--train:'+(routeColors[l.routes[0]]||'#3e526a')+'"><div class="commute-leg-head">'+l.routes.map(r=>classicBullet(r,'small')).join('')+'<span>'+safe(commuteApi.directionLabel(l.from,trip.dir))+(off.length?' \u00b7 <em>'+(off.length===l.routes.length?'':safe(off.join(', '))+' ')+'not in the game yet</em>':'')+'</span></div><div class="commute-stops">'+
+            trip.stops.map(s=>{const k=i+':'+s,n=open.get(k)||0,on=selectedStop===k;return '<button type="button" class="commute-stop'+(s===l.from||s===l.to?' is-end':'')+(on?' is-on':'')+'" data-commute-key="stop:'+k+'" aria-pressed="'+on+'" aria-label="'+name(s)+', '+plural(n,'open market')+'"'+(n||on?'':' disabled')+'><i></i><span>'+name(s)+'</span><b>'+(n?n+' open':'')+'</b></button>';}).join('')+'</div></div>';
+        }).join('')+'</div>'+(first.to?'':'<p class="commute-hint">Edit this commute to add where you get off, and it will show every station on the way.</p>')+'</div>';
+    }
+    function renderCommutes(){
+      const el=document.getElementById('liveCommutes');if(!el)return;
+      const rows=visibleRows(),items=commutes.map(c=>({c,n:rows.filter(r=>commuteApi.matches(c,r)).length})),active=activeCommute(),map=active?commuteMap(active,rows):'';
+      const signature=JSON.stringify([selectedCommute,items,map]);
+      if(signature===commuteSignature)return;
+      commuteSignature=signature;
+      const focused=el.contains(document.activeElement)?document.activeElement.dataset.commuteKey:null,scroll=el.querySelector('.chiprow')?.scrollLeft||0,stripKey=active?active.id+JSON.stringify(active.legs):'',rowScroll=el.dataset.strip===stripKey?[...el.querySelectorAll('.commute-stops')].map(x=>x.scrollLeft):[];
+      el.innerHTML='<div class="section-label"><h2>My Commutes</h2><span class="dashes"></span></div>'+
+        (commutes.length?'':'<p class="commute-hint">Save your trip, transfers included, and see markets for every station on the way.</p>')+
+        '<div class="chiprow" role="group" aria-label="Filter markets by saved commute">'+items.map(({c,n})=>'<button type="button" class="chip commute-chip '+(c.id===selectedCommute?'is-on':'')+'" data-commute-key="'+safe(c.id)+'" aria-pressed="'+(c.id===selectedCommute)+'" aria-label="'+safe(c.name+', '+commuteApi.describe(c)+', '+plural(n,'open market'))+'"><span class="commute-bullets">'+c.legs.map(l=>classicBullet(l.routes[0],'small')).join('')+'</span><span>'+safe(c.name)+'</span><b>'+n+'</b></button>').join('')+
+        (commutes.length<commuteApi.MAX?'<button type="button" class="chip commute-chip commute-add" data-commute-key="add">+ Add commute</button>':'')+'</div>'+map;
+      el.dataset.strip=stripKey;el.querySelector('.chiprow').scrollLeft=scroll;el.querySelectorAll('.commute-stops').forEach((x,i)=>{x.scrollLeft=rowScroll[i]||0;});
+      el.querySelectorAll('[data-commute-key]').forEach(b=>b.onclick=()=>{
+        const key=b.dataset.commuteKey;
+        if(key==='add')return openCommuteForm();
+        if(key==='edit')return openCommuteForm(activeCommute());
+        if(key==='reverse'){const back=commuteApi.reverse(activeCommute());b.disabled=true;changeCommutes(store=>store.put(back)).then(problem=>{if(problem===null)return;if(b.isConnected)b.disabled=false;if(problem){showToast(problem);return;}commutes=commuteStore.list();if(selectedCommute===back.id)selectCommute(back.id);else renderClassicRows();});return;}
+        if(key.startsWith('stop:')){const k=key.slice(5);selectedStop=selectedStop===k?'':k;renderClassicRows();return;}
+        selectCommute(selectedCommute===key?'':key);
+      });
+      if(focused)[...el.querySelectorAll('[data-commute-key]')].find(b=>b.dataset.commuteKey===focused)?.focus({preventScroll:true});
+    }
+    function selectCommute(id){selectedCommute=id;selectedStop='';selectedRoute='ALL';selectedType='All Types';renderClassicRows();}
+    function renderEmptyBoard(box){
+      const c=activeCommute(),stop=c&&selectedStop?commuteApi.stationName(selectedStop.split(':')[1]):'',routes=c?commuteApi.routesOf(c):[],off=routes.filter(r=>!inGame(r));
+      const signature=JSON.stringify([c,stop,off,!!state.error,!!state.updated]);
+      if(box.dataset.signature===signature)return;
+      box.dataset.signature=signature;
+      if(!c||state.error||!state.updated){box.innerHTML=classicBullet(c?routes[0]:'6')+'<h3>No Trains on This Track</h3><p>Checking for live markets...</p>';return;}
+      box.innerHTML='<h3>Nothing open '+(stop?'at '+safe(stop):'for '+safe(c.name))+'</h3>'+(off.length?'<p>The '+safe(listWords(off))+(off.length===1?' train is':' trains are')+' not in the game yet.</p>':'')+(off.length<routes.length?'<p>New markets show up here automatically.</p>':'')+'<button type="button" class="btn secondary small">'+(stop?'See the whole commute':'See all markets')+'</button>';
+      box.querySelector('button').onclick=()=>selectCommute(stop?c.id:'');
+    }
+    function closeCommuteForm(){const host=document.getElementById('liveCommuteForm');if(!host)return;host.remove();document.body.classList.remove('modal-open');document.querySelector('#liveCommutes [data-commute-key="'+(selectedCommute?'edit':'add')+'"]')?.focus({preventScroll:true});}
+    function openCommuteForm(existing=null){
+      if(!state.token||state.purchase||document.getElementById('liveCommuteForm'))return;
+      const blank=(routes=[],from='')=>({routes,from,to:''});
+      const legs=existing?existing.legs.map(l=>({routes:[...l.routes],from:l.from,to:l.to||''})):[blank(commuteApi.lines.includes(selectedRoute)?[selectedRoute]:[])];
+      const id=existing?.id||crypto.randomUUID();
+      const host=document.createElement('div');host.id='liveCommuteForm';
+      host.innerHTML='<div class="backdrop" data-close></div><section class="modal" role="dialog" aria-modal="true" aria-labelledby="commuteTitle"><div class="modal-head"><h2 id="commuteTitle">'+(existing?'Edit commute':'Add a commute')+'</h2><button type="button" class="modal-close" data-close aria-label="Close">&times;</button></div><form novalidate>'+
+        '<div id="commuteLegs"></div>'+
+        '<label class="form-label" for="commuteName">Name (optional)</label><input class="field" id="commuteName" maxlength="'+commuteApi.NAME_MAX+'" placeholder="Work, Home, Class..." autocomplete="off">'+
+        '<p id="commuteError" role="alert"></p><button class="btn fill">Save commute</button>'+(existing?'<button type="button" class="auth-link" id="commuteDelete">Remove this commute</button>':'')+
+        '<p>'+(commuteStore.place()==='browser'?'Saved in this browser only, so it will not appear on your other devices.':'Saved to your account, so it appears wherever you sign in.')+'</p></form></section>';
+      document.body.appendChild(host);document.body.classList.add('modal-open');
+      const $=s=>host.querySelector(s),box=$('#commuteLegs'),name=$('#commuteName'),error=$('#commuteError');
+      name.value=existing?.name||'';
+      const options=(stops,value)=>stops.map(s=>'<option value="'+safe(s.stop)+'"'+(s.stop===value?' selected':'')+'>'+safe(s.label)+'</option>').join('');
+      const lineButtons=(i,list)=>'<div class="commute-lines" role="group" aria-label="Line for train '+(i+1)+'">'+list.map(r=>'<button type="button" class="route-filter'+(inGame(r)?'':' is-off')+'" data-f="line:'+i+':'+safe(r)+'" aria-label="Line '+safe(r)+(inGame(r)?'':', not in the game yet')+'">'+classicBullet(r)+'</button>').join('')+'</div>'+(list.every(inGame)?'':'<p class="commute-hint">Faded lines are not in the game yet. You can still save them.</p>');
+      const transfers=i=>commuteApi.transfersAt(legs[i-1].to).filter(t=>!legs[i-1].routes.includes(t.route));
+      const legHtml=(l,i)=>{
+        const route=l.routes[0],also=l.to?commuteApi.alsoFor(route,l.from,l.to):[],trip=l.to?commuteApi.legRide(l):null,groups=route&&l.from?commuteApi.destinationsFor(route,l.from):[];
+        return '<fieldset class="commute-edit" style="--train:'+(route?routeColors[route]||'#3e526a':'#4c677c')+'"><legend>'+(i?'Transfer at '+safe(commuteApi.stationName(legs[i-1].to)):'First train')+'</legend>'+
+          (i&&i===legs.length-1?'<button type="button" class="tiny-action commute-drop" data-f="drop:'+i+'">Remove</button>':'')+
+          (!route?'<span class="form-label">Which line?</span>'+lineButtons(i,i?transfers(i).map(t=>t.route):commuteApi.lines):
+            '<div class="commute-picked">'+l.routes.map(r=>classicBullet(r)).join('')+'<span>'+(trip?safe(commuteApi.directionLabel(l.from,trip.dir))+' \u00b7 '+plural(trip.stops.length-1,'stop'):safe(route)+' train')+'</span><button type="button" class="tiny-action" data-f="change:'+i+'">Change line</button></div>'+
+            (i?'':'<label class="form-label" for="commuteFrom0">Get on at</label><select class="field" id="commuteFrom0" data-f="from:0"><option value="">Choose a station</option>'+options(commuteApi.stationsFor(route),l.from)+'</select>')+
+            '<label class="form-label" for="commuteTo'+i+'">Get off at</label><select class="field" id="commuteTo'+i+'" data-f="to:'+i+'"'+(l.from?'':' disabled')+'><option value="">'+(l.from?'Choose a station':'Choose where you get on first')+'</option>'+groups.map(g=>'<optgroup label="'+safe(g.label)+'">'+options(g.stops,l.to)+'</optgroup>').join('')+'</select>'+
+            (also.length?'<span class="form-label">Also ride these? They make the same trip.</span><div class="commute-lines" role="group" aria-label="Other lines for this trip">'+also.map(r=>{const on=l.routes.includes(r);return '<button type="button" class="chip commute-chip'+(on?' is-on':'')+'" data-f="also:'+i+':'+safe(r)+'" aria-pressed="'+on+'" aria-label="Line '+safe(r)+'">'+classicBullet(r,'small')+(on?'Added':'Add')+'</button>';}).join('')+'</div>':''))+'</fieldset>';
+      };
+      // A later train only makes sense while it still starts where the one before it ends.
+      const dropBroken=()=>{
+        const at=legs.findIndex((l,i)=>i&&(!legs[i-1].to||!commuteApi.connects(legs[i-1].to,l.from||legs[i-1].to)||(l.routes.length&&l.routes.some(r=>legs[i-1].routes.includes(r)))));
+        if(at<0)return;
+        const lost=legs.splice(at).filter(l=>l.routes.length);
+        if(lost.length)error.textContent='Removed the '+listWords(lost.map(l=>l.routes[0]))+' because it no longer connects.';
+      };
+      const render=focus=>{
+        const last=legs[legs.length-1],more=last.to&&legs.length<commuteApi.MAX_LEGS,can=more&&commuteApi.transfersAt(last.to).some(t=>!last.routes.includes(t.route));
+        box.innerHTML=legs.map(legHtml).join('')+(can?'<button type="button" class="btn secondary fill" data-f="add">+ Add a transfer at '+safe(commuteApi.stationName(last.to))+'</button>':more?'<p class="commute-hint">There is no free transfer at '+safe(commuteApi.stationName(last.to))+'.</p>':'');
+        if(focus)(box.querySelector('[data-f="'+focus+'"]')||box.querySelector('[data-f^="'+focus+'"]'))?.focus();
+      };
+      const fixAlso=l=>{const ok=l.to?commuteApi.alsoFor(l.routes[0],l.from,l.to):[];l.routes=l.routes.filter((r,i)=>!i||ok.includes(r));};
+      box.onclick=e=>{
+        const b=e.target.closest('button[data-f]');if(!b)return;
+        const key=b.dataset.f,[what,n,r]=key.split(':'),i=Number(n),l=legs[i];let focus=key;error.textContent='';
+        if(what==='add'){legs.push(blank());focus='line:'+(legs.length-1)+':';}
+        if(what==='drop'){legs.splice(i);focus='add';}
+        if(what==='change'){l.routes=[];focus='line:'+i+':';}
+        if(what==='line'){
+          l.routes=[r];
+          if(i)l.from=transfers(i).find(t=>t.route===r).from;else if(!commuteApi.stationsFor(r).some(s=>s.stop===l.from))l.from='';
+          if(!l.from||!commuteApi.ride(r,l.from,l.to))l.to='';
+          dropBroken();focus=l.from?'to:'+i:'from:'+i;
+        }
+        if(what==='also'){l.routes=l.routes.includes(r)?l.routes.filter(x=>x!==r):[...l.routes,r];dropBroken();}
+        render(focus);
+      };
+      box.onchange=e=>{
+        const key=e.target.dataset.f;if(!key)return;
+        const [what,n]=key.split(':'),l=legs[Number(n)];error.textContent='';l[what]=e.target.value;
+        if(what==='from'&&!commuteApi.ride(l.routes[0],l.from,l.to))l.to='';
+        fixAlso(l);dropBroken();render(key);
+      };
+      host.querySelectorAll('[data-close]').forEach(b=>b.onclick=closeCommuteForm);
+      host.onkeydown=e=>{
+        if(e.key==='Escape'){closeCommuteForm();return;}
+        if(e.key!=='Tab')return;
+        const items=[...host.querySelectorAll('button:not(:disabled),select:not(:disabled),input')],first=items[0],last=items[items.length-1];
+        if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
+      };
+      // Waits for the save before closing, so nothing typed is lost if it fails.
+      const submit=async(button,run,done)=>{
+        if(host.dataset.busy)return;
+        const label=button.textContent;host.dataset.busy='1';button.disabled=true;button.textContent='Saving...';error.textContent='';
+        const problem=await changeCommutes(run);
+        delete host.dataset.busy;
+        if(problem===null)return;
+        commutes=commuteStore.list();
+        if(problem){button.disabled=false;button.textContent=label;if(host.isConnected)error.textContent=problem;else showToast(problem);return;}
+        done();if(host.isConnected)closeCommuteForm();
+      };
+      $('form').onsubmit=e=>{
+        e.preventDefault();
+        const result=commuteApi.upsert(commutes,{id,name:name.value,legs});
+        if(result.error){error.textContent=result.error;return;}
+        submit($('form .btn.fill:not([type])'),store=>store.put(result.list.find(c=>c.id===id)),()=>{selectCommute(id);showToast(existing?'Commute updated':'Commute saved');});
+      };
+      if(existing)$('#commuteDelete').onclick=e=>submit(e.currentTarget,store=>store.remove(id),()=>{selectCommute('');showToast('Commute removed');});
+      render();box.querySelector('button,select')?.focus({preventScroll:true});
     }
     function renderClassicRows(){
       if(!state.token||state.tab!=='lines'||!document.getElementById('liveCards'))return;
-      renderLineFilters();
+      renderLineFilters();renderCommutes();
+      const commute=activeCommute();
       const host=document.getElementById('liveCards');
-      const matches=r=>(selectedRoute==='ALL'||r.route===selectedRoute)&&(selectedType==='All Types'||r.type===selectedType)&&marketMatchesSearch(r,marketSearch);
+      const matches=r=>(!commute||onCommute(commute,r))&&(selectedRoute==='ALL'||r.route===selectedRoute)&&(selectedType==='All Types'||r.type===selectedType)&&marketMatchesSearch(r,marketSearch);
       const fresh=new Map(visibleRows().filter(matches).map(r=>[r.market_id,r]));
       if(liveUI){
         const now=Date.now()+state.offset,display=state.error?availableMarketRows().filter(matches):[...fresh.values()],canTrade=r=>!state.error&&r.current!==false&&tradable(r);
         liveUI.renderBoard(host,document.getElementById('boardFeatured'),{rows:display,now,canTrade,open:(id,side)=>{const current=visibleRows().find(r=>r.market_id===id);if(current&&canTrade(current))openPurchase(current,side);}});
+        if(!display.length)renderEmptyBoard(host.querySelector('#boardEmpty'));
         const active=display.filter(canTrade).length;
         document.getElementById('liveStatus').textContent=state.error||(!state.updated?'Loading live markets...':active?active+' live markets'+(display.length>active?' · '+(display.length-active)+' updating odds':''):'Checking for fresh quotes...');updateClassic();return;
       }
-      if(!host.querySelector('#boardMore'))host.innerHTML='<div id="boardFeaturedHead" class="section-label"><h2>Featured For You</h2><span class="dashes"></span></div><div class="cards" id="boardFeatured"></div><div id="boardMoreHead" class="section-label" style="margin-top:20px"><h2>More on the Board</h2><span class="dashes"></span></div><div class="cards" id="boardMore"></div><div id="boardEmpty" class="empty">'+classicBullet('6')+'<h3>No Trains on This Track</h3><p>Checking for live markets...</p></div>';
+      if(!host.querySelector('#boardMore'))host.innerHTML='<div id="boardFeaturedHead" class="section-label"><h2>Featured For You</h2><span class="dashes"></span></div><div class="cards" id="boardFeatured"></div><div id="boardMoreHead" class="section-label" style="margin-top:20px"><h2>More on the Board</h2><span class="dashes"></span></div><div class="cards" id="boardMore"></div><div id="boardEmpty" class="empty"></div>';
       const featured=host.querySelector('#boardFeatured'),more=host.querySelector('#boardMore');
       for(const el of host.querySelectorAll('[data-market]'))if(!fresh.has(el.dataset.market))el.remove();
       for(const [id,r] of fresh){
@@ -765,8 +951,9 @@ window.SubwayLivePreview = {
         el.setAttribute('aria-disabled',String(!tradable(r)));
       }
       if(!featured.children.length&&more.children.length)featured.append(more.firstElementChild);
+      host.querySelector('#boardFeaturedHead h2').textContent=commute?(selectedStop?'Next at '+commuteApi.stationName(selectedStop.split(':')[1]):'Next on your commute'):'Featured For You';host.querySelector('#boardMoreHead h2').textContent=commute?(selectedStop?'Also at this station':'Also on your commute'):'More on the Board';renderEmptyBoard(host.querySelector('#boardEmpty'));
       host.querySelector('#boardFeaturedHead').hidden=!featured.children.length;host.querySelector('#boardMoreHead').hidden=!more.children.length;host.querySelector('#boardEmpty').hidden=!!(featured.children.length+more.children.length);
-      document.getElementById('liveStatus').textContent=state.error||(!state.updated?'Loading live markets...':fresh.size?fresh.size+' live markets':'Checking for fresh quotes...');updateClassic();
+      document.getElementById('liveStatus').textContent=state.error||(!state.updated?'Loading live markets...':fresh.size?fresh.size+' live market'+(fresh.size===1?'':'s'):commute?'':'Checking for fresh quotes...');updateClassic();
     }
     function showToast(message){const slot=document.getElementById('toastSlot');if(!slot)return;slot.innerHTML='<div class="toast" role="status">'+safe(message)+'</div>';clearTimeout(state.toastTimer);state.toastTimer=setTimeout(()=>slot.innerHTML='',3300);}
     function missedTrain(){const p=state.purchase,host=document.getElementById('livePurchase');if(!p||!host||p.stage==='missed')return;p.stage='missed';host.innerHTML='<div class="backdrop"></div><section class="modal" role="dialog" aria-modal="true" aria-label="Market locked"><div class="market-line">'+classicBullet(p.market.route)+'<h3>You Missed Your Train!</h3></div><p>This market has already locked. No Tokens were deducted. Catch the next one!</p><button class="btn fill" id="backToLines">Back to Lines</button></section>';host.querySelector('#backToLines').onclick=()=>{closePurchase();switchTab('lines');};}
