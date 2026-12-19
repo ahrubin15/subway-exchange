@@ -58,17 +58,19 @@
       return seed / 2 ** 32;
     };
     const midpoint = (firstQuote.YES + 100 - firstQuote.NO) / 2;
-    const range = Math.min(20, 3 + Math.min(midpoint, 100 - midpoint) * .55);
+    const scale = Math.min(13, 3 + Math.min(midpoint, 100 - midpoint) * .34);
+    const range = scale * 1.45;
     const price = value => Math.round(Math.max(.1, Math.min(99.9, value)) * 10) / 10;
-    let time = firstQuote.time, move = 0;
-    const points = Array.from({ length: 36 }, (_, index) => {
-      time -= 2500 + Math.round(next() * 9000);
+    let time = firstQuote.time, move = 0, drift = 0, spread = 0;
+    const points = Array.from({ length: 42 }, (_, index) => {
+      time -= 2000 + Math.round(next() * 7600);
+      if (index % 6 === 0) drift = (next() - .5) * scale * .58;
       const activity = next();
-      if (activity > .28) {
-        const size = activity > .81 ? .64 : .26;
-        move = Math.max(-range, Math.min(range, move * .86 + (next() * 2 - 1) * range * size));
+      if (activity > .19) {
+        const change = drift + (next() - .5) * scale * (activity > .87 ? .9 : .55) - move * .1;
+        move = Math.max(-range, Math.min(range, move + Math.max(-5, Math.min(5, change))));
+        spread = (next() - .5) * .6;
       }
-      const spread = (next() - .5) * .8;
       return { key: `sample-${index}`, time, YES: price(firstQuote.YES + move + spread), NO: price(firstQuote.NO - move + spread), simulated: true };
     });
     return points.reverse();
@@ -137,7 +139,7 @@
           trace(sample, side, true);
           ctx.lineTo(x(sample.at(-1)), baseline); ctx.lineTo(x(sample[0]), baseline); ctx.closePath();
           ctx.fillStyle = fill; ctx.fill();
-          ctx.lineWidth = 1.45; ctx.globalAlpha = .72;
+          ctx.lineWidth = 1.65; ctx.globalAlpha = .84;
           trace(sample, side, true); ctx.stroke();
           ctx.globalAlpha = 1;
         }
@@ -335,15 +337,28 @@
       }
     }
 
-    function renderBoard(host, featuredHost, { rows, now, canTrade, open, featured = true }) {
+    function renderBoard(host, featuredHost, { rows, now, canTrade, open, featured = true, commute = null }) {
       if (!host) return;
       host.classList.remove('cards'); host.classList.add('lr-board');
-      if (!host.querySelector('#boardMore')) host.innerHTML = '<div class="cards lr-market-grid" id="boardMore"></div><div id="boardEmpty" class="empty"><h3>No Trains on This Track</h3><p>Checking for live markets...</p></div>';
-      const grid = host.querySelector('#boardMore'), sorted = [...rows].sort((a,b) => Date.parse(a.lock_at) - Date.parse(b.lock_at) || a.market_id.localeCompare(b.market_id));
+      if (!host.querySelector('#boardMore')) host.innerHTML = '<div class="lr-commute-next" hidden><h2></h2><div class="lr-commute-next-card"></div></div><h2 class="lr-commute-more" hidden></h2><div class="cards lr-market-grid" id="boardMore"></div><div id="boardEmpty" class="empty"><h3>No Trains on This Track</h3><p>Checking for live markets...</p></div>';
+      const grid = host.querySelector('#boardMore'), next = host.querySelector('.lr-commute-next'), nextCard = next.querySelector('.lr-commute-next-card');
+      const sorted = [...rows].sort((a,b) => Date.parse(a.lock_at) - Date.parse(b.lock_at) || a.market_id.localeCompare(b.market_id));
+      const upcoming = commute ? sorted.find(row => canTrade(row) && secondsLeft(row, now)) : null;
+      const moreLabel = host.querySelector('.lr-commute-more');
+      next.hidden = !upcoming;
+      moreLabel.hidden = !commute || sorted.length <= Number(Boolean(upcoming));
+      if (commute) {
+        next.querySelector('h2').textContent = commute.next;
+        moreLabel.textContent = upcoming ? commute.more : commute.all;
+      }
       const liveIds = new Set(sorted.map(row => row.market_id));
-      for (const card of [...grid.children]) if (!liveIds.has(card.dataset.market)) card.remove();
-      const existing = new Map([...grid.children].map(card => [card.dataset.market, card]));
-      for (const [index, row] of sorted.entries()) {
+      const existing = new Map();
+      for (const card of [...grid.children, ...nextCard.children]) {
+        if (liveIds.has(card.dataset.market)) existing.set(card.dataset.market, card);
+        else card.remove();
+      }
+      let gridIndex = 0;
+      for (const row of sorted) {
         let card = existing.get(row.market_id);
         if (!card) {
           card = document.createElement('article'); card.className = 'market-card lr-card'; card.dataset.market = row.market_id;
@@ -357,10 +372,15 @@
         const deadline=card.querySelector('.lr-card-deadline');deadline.hidden=!Number.isFinite(Date.parse(row.outcome_deadline));deadline.querySelector('strong').textContent=deadline.hidden?'':time(row.outcome_deadline)+' ET';
         card.querySelector('.lr-clock').textContent = `${secondsLeft(row, now) ? 'Locks in ' : ''}${lockLabel(row, now)}`;
         setStatus(card.querySelector('.lr-status'), row, now, canTrade); updatePrices(card, row, canTrade);
-        if (grid.children[index] !== card) grid.insertBefore(card, grid.children[index] || null);
+        if (row === upcoming) {
+          if (nextCard.firstElementChild !== card) nextCard.prepend(card);
+        } else {
+          if (grid.children[gridIndex] !== card) grid.insertBefore(card, grid.children[gridIndex] || null);
+          gridIndex++;
+        }
       }
       host.querySelector('#boardEmpty').hidden = !!sorted.length;
-      renderCarousel(featuredHost,sorted,now,canTrade,open,featured);
+      renderCarousel(featuredHost,sorted,now,canTrade,open,featured && !commute);
     }
 
     function decorateDetail(host, row, { focusTicket = false } = {}) {

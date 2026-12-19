@@ -39,12 +39,44 @@
 .sx-live-redesign .lr-pass-ticket div>span { color:#b8b0a1; font-size:11px; }
 .sx-live-redesign .lr-pass-result { color:#e6c47e; font-size:12px; white-space:nowrap; }
 .sx-live-redesign .lr-pass-result.won { color:#80dfae; }.sx-live-redesign .lr-pass-result.lost { color:#f49fa5; }
-.sx-live-redesign #liveCommutes { margin:0 0 15px; }
-.sx-live-redesign #liveCommutes .commute-map { border:1px solid #383e48; border-radius:13px; background:linear-gradient(145deg,#23272e,#1a1d22); }
-.sx-live-redesign #liveCommutes .commute-stop i { background:#20242b; }
-.sx-live-redesign #liveCommutes .commute-stop:not(:disabled):hover,.sx-live-redesign #liveCommutes .commute-stop.is-on { background:#30343e; }
+.sx-live-redesign #liveCommutes { margin:0 0 19px; }
+.sx-live-redesign #liveCommutes .commute-chip.is-on { background:#3a3223; border-color:#89713f; color:#f5d783; }
+.sx-live-redesign #liveCommutes .commute-chip b { border-radius:6px; padding:1px 6px; background:#ffffff13; font-variant-numeric:tabular-nums; }
+.sx-live-redesign #liveCommutes .commute-map { padding:0; border:1px solid #383e48; border-radius:13px; background:linear-gradient(145deg,#252932,#1a1d22 72%); }
+.sx-live-redesign #liveCommutes .commute-map-head { padding:13px 15px; border-bottom:1px solid #ffffff13; }
+.sx-live-redesign #liveCommutes .commute-map-head strong { color:#f2f3f5; font-size:17px; letter-spacing:-.25px; }
+.sx-live-redesign #liveCommutes .commute-map-actions { display:flex; flex-wrap:wrap; gap:6px; }
+.sx-live-redesign #liveCommutes .commute-map .tiny-action { border-color:#474c55; background:#262a32; }
+.sx-live-redesign #liveCommutes .commute-map .tiny-action:hover { border-color:#777d8a; }
+.sx-live-redesign #liveCommutes .commute-strip { gap:0; padding:0; }
+.sx-live-redesign #liveCommutes .commute-leg { padding:12px 0 10px; }
+.sx-live-redesign #liveCommutes .commute-leg + .commute-leg { border-top:1px solid #ffffff18; }
+.sx-live-redesign #liveCommutes .commute-leg-head { gap:5px; color:#e0e3e8; }
+.sx-live-redesign #liveCommutes .commute-transfer { margin:0 15px 7px; color:#c6cad2; font-size:12px; font-weight:600; }
+.sx-live-redesign #liveCommutes .commute-stops { margin-top:6px; padding-inline:10px; scrollbar-color:#6b7581 transparent; }
+.sx-live-redesign #liveCommutes .commute-stop { min-height:74px; padding:31px 5px 7px; color:#e8e9ed; border-radius:8px; }
+.sx-live-redesign #liveCommutes .commute-stop:before { height:4px; top:16px; }
+.sx-live-redesign #liveCommutes .commute-stop i { background:#23262e; }
+.sx-live-redesign #liveCommutes .commute-stop:disabled { color:#aeb4bd; }
+.sx-live-redesign #liveCommutes .commute-stop.is-end { color:#f1f2f4; }
 .sx-live-redesign #liveCommutes .commute-stop.is-end i { background:#f1f2f3; border-color:#252930; }
+.sx-live-redesign #liveCommutes .commute-stop:not(:disabled):hover,.sx-live-redesign #liveCommutes .commute-stop.is-on { background:#30343e; }
+.sx-live-redesign #liveCommutes .commute-stop.is-on { box-shadow:inset 0 0 0 1px #eac66d; }
+.sx-live-redesign #liveCommutes .commute-stop b { padding:2px 6px; border-radius:5px; color:#f0d38a; background:#dcb55920; font-size:11px; }
+.sx-live-redesign #liveCommutes .commute-selection { display:flex; align-items:center; flex-wrap:wrap; gap:5px 12px; padding:6px 15px; color:#e8d29c; background:#e9bc4c12; font-size:12px; }
+.sx-live-redesign #liveCommutes .commute-selection span { flex:1 1 125px; }
+.sx-live-redesign #liveCommutes .commute-selection a { display:inline-flex; align-items:center; color:#f4d985; min-height:36px; text-underline-offset:3px; }
 .sx-live-redesign #liveCommuteForm .commute-edit { background:#20242b; border-color:#414753; border-left-color:var(--train); }
+.sx-live-redesign .lr-board { scroll-margin-top:70px; }
+.sx-live-redesign .lr-commute-next h2,.sx-live-redesign .lr-commute-more { font-size:16px; font-weight:650; margin:0 0 9px; }
+.sx-live-redesign .lr-commute-next { margin-bottom:18px; }
+.sx-live-redesign .lr-commute-next-card { max-width:620px; }
+.sx-live-redesign .lr-commute-next-card .market-card.lr-card { border-color:color-mix(in srgb,var(--route) 32%,#555966); }
+@media(min-width:751px) {
+  .sx-live-redesign #liveCommutes .commute-stops { grid-template-columns:repeat(auto-fit,minmax(91px,1fr)); }
+  .sx-live-redesign .lr-commute-next-card .market-card.lr-card { display:grid; grid-template-columns:minmax(0,1fr) minmax(150px,.7fr); column-gap:20px; min-height:0; }
+  .sx-live-redesign .lr-commute-next-card .lr-card .card-side-buttons { grid-column:2; grid-row:1/span 3; align-self:center; margin:0; }
+}
 .sx-live-redesign .shell-section.filters-section { margin:0 0 12px; }
 .sx-live-redesign .filters-section .section-label { margin:0 0 5px; }
 .sx-live-redesign .filters-section .section-label h2 { font-size:16px; }
@@ -217,7 +249,7 @@
   .sx-live-redesign .lr-question-long { display:none; }
   .sx-live-redesign .lr-spotlight-quote { margin:11px 0 9px; gap:6px; font-size:11px; }
   .sx-live-redesign .lr-spotlight-quote>strong { font-size:29px; }
-  .sx-live-redesign .lr-spotlight .lr-chart canvas { height:105px; }
+  .sx-live-redesign .lr-spotlight .lr-chart canvas { height:125px; }
   .sx-live-redesign .lr-chart-heading,.sx-live-redesign .lr-chart-legend { font-size:11px; }
   .sx-live-redesign .lr-chart-heading strong { font-size:12px; }
   .sx-live-redesign .lr-chart-note { font-size:10px; }
@@ -268,8 +300,8 @@
   .sx-live-redesign .sticky-nav .navitem { min-height:48px; }
   .sx-live-redesign #liveCommutes .commute-map-head { padding-inline:12px; gap:8px; }
   .sx-live-redesign #liveCommutes .commute-map-head strong { flex-basis:100%; }
-  .sx-live-redesign #liveCommutes .commute-map .tiny-action,.sx-live-redesign #liveCommuteForm .tiny-action { min-height:44px; }
-  .sx-live-redesign #liveCommutes .commute-stops { display:flex; overflow-x:auto; overscroll-behavior-x:contain; scroll-snap-type:x proximity; gap:0; }
+  .sx-live-redesign #liveCommutes .commute-map .tiny-action,.sx-live-redesign #liveCommutes .commute-selection a,.sx-live-redesign #liveCommuteForm .tiny-action { min-height:44px; }
+  .sx-live-redesign #liveCommutes .commute-stops { display:flex; overflow-x:auto; overscroll-behavior-x:contain; scroll-snap-type:x proximity; scroll-padding-inline:10px; gap:0; }
   .sx-live-redesign #liveCommutes .commute-stop { flex:0 0 92px; max-width:92px; min-height:72px; scroll-snap-align:start; }
   .sx-live-redesign #liveCommuteForm .modal { top:0; left:0; width:100%; height:100dvh; max-height:100dvh; transform:none!important; border:0; border-radius:0; padding:0 max(14px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px)); overflow-y:auto; overscroll-behavior-y:contain; animation:lr-phone-detail-in .23s ease both; }
   .sx-live-redesign #liveCommuteForm .modal-head { position:sticky; top:0; z-index:2; min-height:56px; padding-top:env(safe-area-inset-top,0px); background:#181b20; }

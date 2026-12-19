@@ -7,10 +7,18 @@ const STORE='sx_local_test_v1',ME='local-test-player',CREW='local-test-crew';
 const user={id:'local-test',email:'local test account',email_confirmed_at:'2026-01-01T00:00:00Z',is_anonymous:false};
 const session={user,access_token:'local-test'};
 const now=()=>new Date().toISOString();
-const start=()=>({balance:100000,username:'Test_Rider',avatar:'6',tickets:[],tx:[{transaction_id:'t0',created_at:now(),kind:'OPENING_GRANT',delta_minor:100000,balance_minor:100000}],crews:[{crew_id:CREW,crew_name:'Sample Crew',is_captain:true,members:[['Priya',32000],['Sam',14500],['Jordan',6000],['Kim',-2500]]}]});
+const transferExample={commute_id:'b30755ae-e749-4ac3-958b-bcb93cd44d46',commute_name:'Flushing to Chambers',legs:[{routes:['7'],from:'701',to:'725'},{routes:['2','1','3'],from:'127',to:'137'}]};
+const downtownExample={commute_id:'a1fbf050-ac50-45cd-ab51-b0d4636f94d4',commute_name:'Downtown commute',legs:[{routes:['4'],from:'621',to:'419'}]};
+const start=()=>({balance:100000,username:'Test_Rider',avatar:'6',tickets:[],commutes:[transferExample,downtownExample],transferExampleAdded:true,tx:[{transaction_id:'t0',created_at:now(),kind:'OPENING_GRANT',delta_minor:100000,balance_minor:100000}],crews:[{crew_id:CREW,crew_name:'Sample Crew',is_captain:true,members:[['Priya',32000],['Sam',14500],['Jordan',6000],['Kim',-2500]]}]});
 let data=start();
 try{const saved=JSON.parse(localStorage.getItem(STORE));if(saved&&Array.isArray(saved.tickets)&&Array.isArray(saved.tx)&&Array.isArray(saved.crews))data=saved;}catch{}
 const keep=()=>{try{localStorage.setItem(STORE,JSON.stringify(data));}catch{}};
+if(!data.transferExampleAdded){
+  const commutes=data.commutes||[];
+  if(commutes.length<6&&!commutes.some(c=>c.commute_id===transferExample.commute_id))data.commutes=[...commutes,transferExample];
+  data.transferExampleAdded=true;
+  keep();
+}
 const quotes=new Map(); // every real quote seen, so a pretend purchase uses the real price
 const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status});};
 

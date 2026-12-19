@@ -45,6 +45,10 @@ test('demo history has stable market-specific moves and leaves observed quotes a
     assert.ok(point.YES > 0 && point.YES < 100 && point.NO > 0 && point.NO < 100);
   }
   assert.ok(Math.max(...samples.map(point => point.YES)) - Math.min(...samples.map(point => point.YES)) > 5);
+  const moves = samples.slice(1).map((point, index) => point.YES - samples[index].YES);
+  assert.ok(moves.some(move => move > 2) && moves.some(move => move < -2));
+  assert.ok(moves.some(move => move === 0));
+  assert.ok(moves.every(move => Math.abs(move) <= 5.7));
   assert.deepEqual(history.get('a'), [{ key: 'a-yes-1/a-no-1', time: now, YES: 62, NO: 42 }]);
 });
 
