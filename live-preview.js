@@ -2,7 +2,7 @@
 window.SubwayLivePreview = {
   start() {
     const productionHost=location.hostname==='subwayexchange.com'||location.hostname==='www.subwayexchange.com';
-    if (!productionHost && new URLSearchParams(location.search).get('live') !== '1') return false;
+    if (!productionHost && new URLSearchParams(location.search).get('practice') === '1') return false;
     const main = document.getElementById('main');
     const url = 'https://jxymdjkzbjntfbbyjdfa.supabase.co';
     const key = 'sb_publishable_DA9X9DoNOhoBYFMdVGh7JQ_Rzk_xRPI';
@@ -30,7 +30,21 @@ window.SubwayLivePreview = {
       document.getElementById('liveLogout').onclick=()=>logout();
       stack.hidden=true; // logged-out visitors see no Token module
     }
-    const setChrome=mode=>{const stack=document.querySelector('.live-token-stack'),tb=document.querySelector('.tokenbox');if(!stack)return;stack.hidden=mode==='out';if(tb)tb.hidden=mode!=='in';};
+    function redesignHeader(mode){
+      if(!document.body.classList.contains('sx-live-redesign'))return;
+      const top=document.querySelector('.top-inner'),actions=top?.querySelector('.top-actions');if(!top||!actions)return;
+      top.querySelector('.lr-header-nav')?.remove();actions.querySelector('.lr-header-actions')?.remove();
+      if(mode==='signed'){
+        const nav=document.createElement('nav');nav.className='lr-header-nav';nav.setAttribute('aria-label','Main navigation');
+        for(const [tab,label] of [['lines','Markets'],['portfolio','Portfolio'],['crew','Crew'],['ranks','Ranks'],['me','Me']]){
+          const button=document.createElement('button');button.type='button';button.dataset.lrTab=tab;button.textContent=label;button.setAttribute('aria-current',tab===state.tab?'page':'false');button.onclick=()=>switchTab(tab);nav.append(button);
+        }top.insertBefore(nav,actions);
+      }else if(mode==='guest'){
+        const group=document.createElement('div');group.className='lr-header-actions';const login=document.getElementById('guestLogin');if(login)group.append(login);
+        const signup=document.createElement('button');signup.type='button';signup.className='btn';signup.textContent='Sign up';signup.onclick=()=>{guestStop();signInView('',true);};group.append(signup);actions.append(group);
+      }
+    }
+    const setChrome=mode=>{const stack=document.querySelector('.live-token-stack'),tb=document.querySelector('.tokenbox');if(!stack)return;stack.hidden=mode==='out';if(tb)tb.hidden=mode!=='in';redesignHeader(mode==='in'?'signed':'none');};
     document.getElementById('headerBalance').textContent='\u2014';
     // Persistent authentication uses the official Supabase client and a dedicated storage key.
     let authClient=null, authUserId=null, authStarting=false, authSigningOut=false, authReady=false;
@@ -160,6 +174,7 @@ window.SubwayLivePreview = {
       const signOut=document.getElementById('liveLogout');if(signOut)signOut.hidden=true;
       main.innerHTML=`<div class="pagehead"><h1>${register?'Create Account':'Sign In'}</h1></div><div class="notice">Virtual Tokens only, no real money. Verify your email to start playing.</div><form id="liveLogin" class="shell-section"><label class="form-label" for="liveEmail">Email</label><input class="field" id="liveEmail" type="email" autocomplete="email" required><label class="form-label" for="livePassword">Password</label><input class="field" id="livePassword" type="password" autocomplete="${register?'new-password':'current-password'}" ${register?'minlength="12"':''} required>${register?'<p class="fineprint">Use at least 12 characters. Verify your email before signing in.</p>':''}<button class="btn fill" id="liveSubmit" style="margin-top:14px" type="submit" ${register?'':'disabled'}>${register?'Create Account':'Sign In'}</button>${!register?'<button class="auth-link" type="button" id="liveResendConfirmation">Resend confirmation email</button>':''}<p id="liveLoginStatus" role="status">${safe(message)}</p></form>${GOOGLE_ENABLED?'<div class="auth-or" aria-hidden="true"><span>or</span></div><button class="btn secondary fill auth-google" id="liveGoogle" type="button"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span>Continue with Google</span></button>':''}${register?'<button class="auth-link" id="liveAuthToggle" type="button">Already have an account? Sign In</button>':'<button class="btn secondary fill" id="liveAuthToggle" type="button">Create Account</button>'}<p class="fineprint">Your session stays signed in on this browser until you sign out or it is invalidated.</p>`;
       document.getElementById('liveAuthToggle').onclick=()=>signInView('',!register);
+      if(document.body.classList.contains('sx-live-redesign')&&!pending.crew&&!pending.ref&&!beta.full){const back=document.createElement('button');back.type='button';back.className='lr-back-markets';back.textContent='← Back to markets';back.onclick=()=>{if(!authStarting)guestView();};main.prepend(back);}
       const liveGoogle=document.getElementById('liveGoogle');if(liveGoogle)liveGoogle.onclick=async()=>{
         // Google sign-in: redirects to Google and back to this page; Supabase restores the session on return (detectSessionInUrl) and bootAuth() enters it.
         if(authStarting||authSigningOut||!authClient)return;
@@ -386,10 +401,10 @@ window.SubwayLivePreview = {
         if(!['test','p5_beta'].includes(r.environment)||!Object.hasOwn(routeColors,r.route_id)||r.route_id==='ALL'||!r.research_market_id||!['YES','NO'].includes(q.side)||!Number.isInteger(q.ask_ppm)||q.ask_ppm<1||q.ask_ppm>999999||!q.quote_id||!q.market_id||!Number.isFinite(Date.parse(q.quote_expires_at))||!Number.isFinite(Date.parse(q.lock_at)))continue;
         const originalCode=r.market_type||'NEXT_TRAIN',currentCode=q.current_market_type??originalCode;
         if(currentCode!==originalCode&&!(originalCode==='UPCOMING_TRAIN'&&currentCode==='NEXT_TRAIN')){invalid.add(q.market_id);continue;}
-        const next={market_id:q.market_id,question:r.question||q.market_name,station:r.station_name,direction:r.direction,route:r.route_id,type:typeLabel(currentCode),originalType:typeLabel(originalCode),lock_at:q.lock_at,quotes:{}};
+        const next={market_id:q.market_id,question:r.question||q.market_name,station:r.station_name,direction:r.direction,route:r.route_id,type:typeLabel(currentCode),originalType:typeLabel(originalCode),lock_at:q.lock_at,outcome_deadline:q.outcome_deadline,quotes:{}};
         if(!grouped.has(q.market_id))grouped.set(q.market_id,next);
         const m=grouped.get(q.market_id);
-        if(m.quotes[q.side]||['question','station','direction','route','type','originalType','lock_at'].some(k=>m[k]!==next[k])){invalid.add(q.market_id);continue;}
+        if(m.quotes[q.side]||['question','station','direction','route','type','originalType','lock_at','outcome_deadline'].some(k=>m[k]!==next[k])){invalid.add(q.market_id);continue;}
         m.quotes[q.side]=q;
       }
       return [...grouped.values()].filter(r=>!invalid.has(r.market_id)&&r.quotes.YES&&r.quotes.NO);
@@ -487,8 +502,8 @@ window.SubwayLivePreview = {
         if(state.tab!=='lines')return;
         state.player=players[0];
         applyLineConfig(config);
-        {const nowMs=Date.now()+state.offset,fresh=groupMarkets(rows),ids=new Set(fresh.map(r=>r.market_id));for(const r of fresh)r.seen=nowMs;
-          for(const r of state.rows)if(!ids.has(r.market_id)&&Date.parse(r.lock_at)>nowMs&&nowMs-(r.seen||0)<45000)fresh.push(r);
+        {const nowMs=Date.now()+state.offset,fresh=groupMarkets(rows),ids=new Set(fresh.map(r=>r.market_id));liveUI?.record(fresh,nowMs);for(const r of fresh){r.seen=nowMs;r.current=true;}
+          for(const r of state.rows)if(!ids.has(r.market_id)&&Date.parse(r.lock_at)>nowMs&&nowMs-(r.seen||0)<45000)fresh.push({...r,current:false});
           state.rows=fresh;}
         state.board=new Map(state.rows.map(r=>[r.market_id,r]));
         state.updated=new Date(Date.now()+state.offset).toISOString();state.error='';
@@ -511,6 +526,7 @@ window.SubwayLivePreview = {
       if(tab!=='lines'&&state.purchase){if(state.purchaseBusy||state.purchase.uncertain)return;closePurchase();}
       if(tab!=='crew'){state.crewSettings=false;document.getElementById('liveCrewSettings')?.close();}
       state.tab=tab;
+      document.querySelectorAll('[data-lr-tab]').forEach(button=>button.setAttribute('aria-current',button.dataset.lrTab===tab?'page':'false'));
       scrollTop(same);
       main.querySelector('.pagehead h1').textContent=({lines:'Lines',portfolio:'Portfolio',me:'Me',crew:'Crew',ranks:'Ranks'})[tab];
       main.querySelectorAll('[data-live-lines]').forEach(el=>el.hidden=tab!=='lines');
@@ -641,6 +657,8 @@ window.SubwayLivePreview = {
       if(!previous)return;
       const settled=tickets.filter(t=>completed(t)&&previous.has(t.ticket_id)&&!['WON','LOST','VOIDED','CASHED_OUT'].includes(previous.get(t.ticket_id)));
       if(!settled.length)return;
+      const returned=settled.filter(t=>t.status==='WON'||t.status==='VOIDED').reduce((sum,t)=>sum+Math.max(0,Number(t.returned_minor)||0),0);
+      if(returned>0)liveUI?.showReward('+'+tokens(returned)+' returned');
       if(settled.length>1){showToast(`${settled.length} tickets settled \u00b7 ${settled.filter(t=>t.status==='WON').length} won, ${settled.filter(t=>t.status==='LOST').length} lost, ${settled.filter(t=>t.status==='VOIDED').length} refunded`);return;}
       const t=settled[0];showToast(t.status==='WON'?'Your ticket won! '+signed(t.net_minor):t.status==='VOIDED'?'Ticket voided \u00b7 '+tokens(t.returned_minor)+' refunded':t.status==='LOST'?'Ticket settled \u00b7 '+signed(t.net_minor):'Ticket settled');
     }
@@ -700,12 +718,14 @@ window.SubwayLivePreview = {
       });
     }
     const classicBullet=(r,size='')=>`<span class="roundel ${size}" style="--bg:${routeColors[r]||'#3e526a'};--fg:${['N','Q','R','W'].includes(r)?'#17253a':'#fff'}">${safe(r)}</span>`;
+    const liveUI=document.body.classList.contains('sx-live-redesign')?window.SubwayMarketUI?.create({safe,fmt,badge:classicBullet,routeColors,time}):null;
     function tokenMark(){return '<svg class="mini-token" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18.5" fill="#FFCB23"/><circle cx="20" cy="20" r="13.5" fill="none" stroke="#B78308" stroke-width="2"/></svg>';}
     const cash=n=>Number.isFinite(n)?`<span class="money-inline">${tokenMark()}<span>${(n/100).toLocaleString('en-US',{maximumFractionDigits:0})}</span></span>`:'\u2014';
     const lockText=r=>{const n=Math.max(0,Math.ceil((Date.parse(r.lock_at)-Date.now()-state.offset)/1000));return Math.floor(n/60)+':'+String(n%60).padStart(2,'0');};
     function restoreLines(){
       const sections=main.querySelectorAll('[data-live-lines]');
       sections[0].classList.add('filters-section');
+      if(liveUI){const featured=document.createElement('section');featured.id='boardFeatured';featured.dataset.liveLines='true';featured.className='lr-featured';featured.hidden=true;sections[0].before(featured);}
       renderLineFilters();
       sections[1].innerHTML='<div class="sx-market-tools"><label class="sx-market-search"><span>Search markets</span><input type="search" id="liveMarketSearch" class="field" placeholder="Find a station or train"></label><button id="liveRefresh" class="tiny-action">Refresh</button></div><p id="liveStatus" class="fineprint" role="status"></p><div id="liveCards"></div><p class="intro-note">Live beta markets. Available lines and types update automatically.</p>';
       const search=document.getElementById('liveMarketSearch');search.value=marketSearch;search.oninput=()=>{marketSearch=search.value;renderClassicRows();};
@@ -718,6 +738,12 @@ window.SubwayLivePreview = {
       const host=document.getElementById('liveCards');
       const matches=r=>(selectedRoute==='ALL'||r.route===selectedRoute)&&(selectedType==='All Types'||r.type===selectedType)&&marketMatchesSearch(r,marketSearch);
       const fresh=new Map(visibleRows().filter(matches).map(r=>[r.market_id,r]));
+      if(liveUI){
+        const now=Date.now()+state.offset,display=state.error?availableMarketRows().filter(matches):[...fresh.values()],canTrade=r=>!state.error&&r.current!==false&&tradable(r);
+        liveUI.renderBoard(host,document.getElementById('boardFeatured'),{rows:display,now,canTrade,open:(id,side)=>{const current=visibleRows().find(r=>r.market_id===id);if(current&&canTrade(current))openPurchase(current,side);}});
+        const active=display.filter(canTrade).length;
+        document.getElementById('liveStatus').textContent=state.error||(!state.updated?'Loading live markets...':active?active+' live markets'+(display.length>active?' · '+(display.length-active)+' updating odds':''):'Checking for fresh quotes...');updateClassic();return;
+      }
       if(!host.querySelector('#boardMore'))host.innerHTML='<div id="boardFeaturedHead" class="section-label"><h2>Featured For You</h2><span class="dashes"></span></div><div class="cards" id="boardFeatured"></div><div id="boardMoreHead" class="section-label" style="margin-top:20px"><h2>More on the Board</h2><span class="dashes"></span></div><div class="cards" id="boardMore"></div><div id="boardEmpty" class="empty">'+classicBullet('6')+'<h3>No Trains on This Track</h3><p>Checking for live markets...</p></div>';
       const featured=host.querySelector('#boardFeatured'),more=host.querySelector('#boardMore');
       for(const el of host.querySelectorAll('[data-market]'))if(!fresh.has(el.dataset.market))el.remove();
@@ -764,9 +790,10 @@ window.SubwayLivePreview = {
       if(p.stage==='detail')host.innerHTML=`<div class="backdrop" data-live-dismiss></div><section class="modal" role="dialog" aria-modal="true" aria-label="Market details"><div class="modal-head minimal-modal-head">${close}</div><div class="market-line">${classicBullet(r.route)}<div><div class="card-meta">${safe(r.originalType||r.type)} &middot; Locks in <span id="classicLock">${lockText(r)}</span></div><h3>${safe(r.question)}</h3></div></div><div class="deal-prices">${['YES','NO'].map(side=>`<button class="side-select ${side==='NO'?'no ':''}${p.side===side?'selected':''}" data-side="${side}">${side}<strong>${fmt(r.quotes[side].ask_ppm)}</strong></button>`).join('')}</div><div class="stats-booth"><div class="t">&#9734; Quick Stats</div><div class="statsgrid"><div><span>Market</span><strong>${safe(r.originalType||r.type)}</strong></div><div><span>YES price</span><strong>${fmt(r.quotes.YES.ask_ppm)}</strong></div><div><span>Station</span><strong>${safe(r.station)}</strong></div></div><details class="history-explain"><summary>Historical Explanation</summary><p>Live odds are provisional estimates from MTA data. Historical calibration is not yet available.</p></details></div><label class="form-label">Tokens to risk ${tokenMark()}</label><div class="stakes">${[10,25,50,100].map(n=>`<button class="stake ${!p.custom&&p.stake===n?'selected':''}" data-stake="${n}">${tokenMark()} ${n}</button>`).join('')}<button class="stake ${p.custom?'selected':''}" id="liveOther">Other</button></div>${p.custom?`<label class="form-label" for="liveStake">Custom stake</label><input class="field" id="liveStake" type="number" min="10" max="250" step="1" inputmode="numeric" value="${Number.isFinite(p.stake)?p.stake:''}">`:''}<p id="liveQuoteStatus" class="stake-error" role="status"></p>${summaries}<button class="btn fill" id="reviewPick">Review My Pick</button><details class="market-rules"><summary>Market Rules</summary><div class="rule"><strong>Observation:</strong> Selected ${safe(r.direction)} ${safe(r.route)} train at ${safe(r.station)}.</div><div class="rule"><strong>Settlement:</strong> Conservative arrival evidence; uncertain evidence causes VOID and full refund.</div><div class="rule"><strong>Source:</strong> Live MTA data, provisional rules. Virtual Tokens only.</div></details></section>`;
       else host.innerHTML=`<div class="backdrop" data-live-dismiss></div><section class="sheet rh-sheet" role="dialog" aria-modal="true" aria-label="Review ticket"><button class="slip-back" id="liveEdit">&#8249; Edit</button><div class="slip-sub">SUBWAY EXCHANGE &middot; LIVE TICKET</div><div class="slip-head">Review My Pick</div><div class="slip-stub"><div class="market-line" style="display:flex;align-items:center;gap:12px">${classicBullet(r.route)}<div><strong>${safe(r.originalType||r.type)}</strong><div class="muted" style="font-size:12px;margin-top:4px">${safe(r.question)}</div></div></div><div class="detail-line"><span>Your pick</span><strong>${safe(p.side)} &middot; ${fmt(p.quote.ask_ppm)}</strong></div><div class="detail-line"><span>Risk</span><strong>${cash(p.stake*100)}</strong></div><div class="detail-line"><span>Return if correct</span><strong>${cash(Math.floor(p.stake*100*1000000/p.quote.ask_ppm+.5))}</strong></div><div class="slip-total"><span>Profit if correct</span><strong>${signedCash(Math.floor(p.stake*100*1000000/p.quote.ask_ppm+.5)-p.stake*100)}</strong></div></div><p id="liveQuoteStatus" role="status"></p><div id="swipeZone" class="rh-swipe" role="button" tabindex="0" aria-label="Swipe or drag up to punch ticket. Press Enter to punch with the keyboard."><div class="swipe-glyph">&#8593;</div><div class="swipe-text">${isDesktop()?'Drag up to punch ticket':'Swipe up to punch ticket'}</div><div class="swipe-sub">${isDesktop()?'Drag until the ticket fills yellow, or press Enter':'Slide from here to submit'}</div></div><button class="btn fill" id="liveRetry" hidden>Retry same request</button><p class="slip-footnote">Live MTA data &middot; No real money</p></section><div id="swipeProgress" class="swipe-progress" aria-hidden="true"></div>`;
       host.querySelector('[data-live-dismiss]').onclick=()=>closePurchase();
+      if(p.stage==='detail')liveUI?.decorateDetail(host,r);
       const cancel=document.getElementById('liveCancel');if(cancel)cancel.onclick=()=>closePurchase();
-      host.querySelectorAll('[data-side]').forEach(b=>b.onclick=()=>{if(state.purchaseBusy||p.uncertain)return;const latest=state.error?null:visibleRows().find(x=>x.market_id===r.market_id);if(!latest)return;p.side=b.dataset.side;p.quote=latest.quotes[p.side];p.market=latest;p.failure='';renderClassicPurchase();});
-      host.querySelectorAll('[data-stake]').forEach(b=>b.onclick=()=>{p.stake=Number(b.dataset.stake);p.custom=false;renderClassicPurchase();});
+      host.querySelectorAll('[data-side]').forEach(b=>b.onclick=()=>{if(state.purchaseBusy||p.uncertain)return;const latest=state.error?null:visibleRows().find(x=>x.market_id===r.market_id);if(!latest)return;p.side=b.dataset.side;p.quote=latest.quotes[p.side];p.market=latest;p.failure='';if(liveUI){host.querySelectorAll('[data-side]').forEach(x=>{x.classList.toggle('selected',x===b);x.setAttribute('aria-pressed',String(x===b));});updateClassic();}else renderClassicPurchase();});
+      host.querySelectorAll('[data-stake]').forEach(b=>b.onclick=()=>{const wasCustom=p.custom;p.stake=Number(b.dataset.stake);p.custom=false;if(liveUI&&!wasCustom){host.querySelectorAll('[data-stake]').forEach(x=>x.classList.toggle('selected',x===b));updateClassic();}else renderClassicPurchase();});
       const other=document.getElementById('liveOther');if(other)other.onclick=()=>{p.custom=true;p.stake=NaN;renderClassicPurchase();document.getElementById('liveStake')?.focus();};
       const input=document.getElementById('liveStake');if(input)input.oninput=()=>{p.stake=input.value===''?NaN:Number(input.value);updateClassic();};
       const review=document.getElementById('reviewPick');if(review)review.onclick=()=>{if(purchaseValid(p)){p.stage='slip';renderClassicPurchase();}};
@@ -793,6 +820,7 @@ window.SubwayLivePreview = {
         if(q&&p.quote&&q.quote_id!==p.quote.quote_id){p.quote=q;p.market=r;p.key=crypto.randomUUID();p.failure='';}
         if(r&&p.stage==='detail'){
           for(const b of document.querySelectorAll('#livePurchase [data-side]')){b.querySelector('strong').textContent=fmt(r.quotes[b.dataset.side].ask_ppm);}
+          liveUI?.syncDetail(document.getElementById('livePurchase'),r);
         }
       }
       const status=document.getElementById('liveQuoteStatus');if(!status)return;
@@ -994,7 +1022,9 @@ window.SubwayLivePreview = {
         if(!guest.on)return;
         if(m.error||c.error||!Array.isArray(m.data))throw Error('bad response');
         applyLineConfig(c.data);
-        guest.rows=groupMarkets(m.data);guest.error='';guest.fails=0;guest.loaded=true;
+        const now=Date.now(),fresh=groupMarkets(m.data);liveUI?.record(fresh,now);
+        if(liveUI){const ids=new Set(fresh.map(r=>r.market_id));for(const r of fresh){r.seen=now;r.current=true;}for(const r of guest.rows)if(!ids.has(r.market_id)&&Date.parse(r.lock_at)>now&&now-(r.seen||0)<45000)fresh.push({...r,current:false});}
+        guest.rows=fresh;guest.error='';guest.fails=0;guest.loaded=true;
       }catch{
         guest.fails++;guest.error='Live data unavailable. Retrying automatically.';
         if(!guest.loaded&&guest.fails>=2){guest.busy=false;guestExit('');return;}
@@ -1003,16 +1033,18 @@ window.SubwayLivePreview = {
       if(guest.on)guestRender();
     }
     function guestView(){
-      guest.on=true;guest.loaded=false;guest.fails=0;guest.error='';guest.sig='';
+      guest.on=true;guest.loaded=false;guest.fails=0;guest.error='';guest.sig='';guest.fsig='';
       document.querySelector('.sticky-nav').hidden=true;setChrome('out');
       const so=document.getElementById('liveLogout');if(so)so.hidden=true;
       main.innerHTML='<div class="pagehead"><div><h1>Markets</h1><p>Predict NYC subway arrivals. Always free to play.</p></div><button class="btn secondary guest-login" id="guestLogin" type="button">Log in</button></div><div class="ticker"><span>● <strong>LIVE MTA DATA</strong> · Virtual Tokens</span></div><section class="shell-section filters-section" id="guestFilters"></section><section class="shell-section"><div class="sx-market-tools"><label class="sx-market-search"><span>Search markets</span><input id="guestMarketSearch" class="field" type="search" placeholder="Find a station or train"></label></div><p id="guestStatus" class="fineprint" role="status">Loading live markets...</p><div class="cards" id="guestCards"></div><p class="intro-note">Free to play. Tokens have no cash value.</p></section>';
       document.getElementById('guestLogin').onclick=()=>guestExit('');
+      if(liveUI)redesignHeader('guest');
+      if(liveUI){const featured=document.createElement('section');featured.id='boardFeatured';featured.className='lr-featured';featured.hidden=true;document.getElementById('guestFilters').before(featured);}
       const search=document.getElementById('guestMarketSearch');search.value=guest.search;search.oninput=()=>{guest.search=search.value;guest.sig='';guestRender();};
       track('landing_view');
       clearInterval(guest.timer);clearInterval(guest.tick);
       guest.timer=setInterval(guestLoad,6000);
-      guest.tick=setInterval(()=>{if(!guest.on)return;for(const el of document.querySelectorAll('[data-glock]')){const r=guest.rows.find(x=>x.market_id===el.dataset.glock);if(r){const n=Math.max(0,Math.ceil((Date.parse(r.lock_at)-Date.now())/1000));el.textContent='Locks in '+Math.floor(n/60)+':'+String(n%60).padStart(2,'0');}}},1000);
+      guest.tick=setInterval(()=>{if(!guest.on)return;if(liveUI)guestRender();else guestTickNow();},1000);
       guestLoad();
     }
     function guestRender(){
@@ -1035,6 +1067,11 @@ window.SubwayLivePreview = {
         });
       }
       const shown=rows.filter(r=>(guest.route==='ALL'||r.route===guest.route)&&(guest.type==='All Types'||r.type===guest.type)&&marketMatchesSearch(r,guest.search));
+      if(liveUI){
+        const canTrade=r=>!guest.error&&r.current!==false&&['YES','NO'].every(side=>Date.parse(r.quotes[side].quote_expires_at)>Date.now());
+        liveUI.renderBoard(host,document.getElementById('boardFeatured'),{rows:shown,now:Date.now(),canTrade,open:(id,side)=>{const r=guestRows().find(x=>x.market_id===id);if(r&&canTrade(r))guestOpen(r,side);}});
+        const active=shown.filter(canTrade).length,status=document.getElementById('guestStatus');if(status)status.textContent=guest.error||(active?active+' live markets'+(shown.length>active?' · '+(shown.length-active)+' updating odds':''):'Checking for fresh quotes...');guestSheetSync();return;
+      }
       const sig=JSON.stringify(shown.map(r=>[r.market_id,r.quotes.YES.ask_ppm,r.quotes.NO.ask_ppm]));
       if(sig!==guest.sig){
         guest.sig=sig;
@@ -1054,16 +1091,21 @@ window.SubwayLivePreview = {
       guest.pick={market:r,side:side||'YES',stake:25,custom:false,stage:'detail',signupMode:'create',msg:''};
       track('market_opened',{line:r.route,market:r.market_id});guestSheet();
     }
-    function guestClose(){guest.pick=null;document.getElementById('guestOverlay')?.remove();document.body.classList.remove('modal-open');}
+    function guestClose(){
+      if(liveUI&&guest.pick){try{const draft=JSON.parse(localStorage.getItem(draftKey)||'null');if(draft?.marketId===guest.pick.market.market_id)localStorage.removeItem(draftKey);}catch{}}
+      guest.pick=null;document.getElementById('guestOverlay')?.remove();document.body.classList.remove('modal-open');
+    }
     const guestCurrent=()=>{const p=guest.pick;return p?guestRows().find(r=>r.market_id===p.market.market_id)||null:null;};
     function guestSheetSync(){
       const p=guest.pick;if(!p||p.stage!=='detail')return;
       const r=guestCurrent();
       if(r){p.market=r;for(const b of document.querySelectorAll('#guestOverlay [data-gside]'))b.querySelector('strong').textContent=fmt(r.quotes[b.dataset.gside].ask_ppm);}
+      if(r)liveUI?.syncDetail(document.getElementById('guestOverlay'),r);
       const gross=Math.floor(p.stake*100*1000000/p.market.quotes[p.side].ask_ppm+.5),ok=Number.isInteger(p.stake)&&p.stake>=10&&p.stake<=250;
       for(const [id,v] of [['gRisk',p.stake*100],['gReturn',gross],['gProfit',gross-p.stake*100]]){const el=document.getElementById(id);if(el)el.innerHTML=ok?cash(v):'—';}
-      const msg=document.getElementById('gMsg');if(msg)msg.textContent=!r?'This market just closed. Pick another.':!ok?'Enter 10-250 whole Tokens.':'';
-      const cta=document.getElementById('gCta');if(cta)cta.disabled=!r||!ok;
+      const updating=liveUI&&r&&(guest.error||r.current===false||['YES','NO'].some(side=>Date.parse(r.quotes[side].quote_expires_at)<=Date.now()));
+      const msg=document.getElementById('gMsg');if(msg)msg.textContent=!r?'This market just closed. Pick another.':updating?'Updating odds...':!ok?'Enter 10-250 whole Tokens.':'';
+      const cta=document.getElementById('gCta');if(cta)cta.disabled=!r||!ok||!!updating;
       const lock=document.getElementById('gLock');if(lock){const n=Math.max(0,Math.ceil((Date.parse(p.market.lock_at)-Date.now())/1000));lock.textContent=Math.floor(n/60)+':'+String(n%60).padStart(2,'0');}
     }
     function guestSheet(){
@@ -1074,8 +1116,9 @@ window.SubwayLivePreview = {
       const prices=['YES','NO'].map(s=>`<button class="side-select ${s==='NO'?'no ':''}${p.side===s?'selected':''}" data-gside="${s}">${s}<strong>${fmt(r.quotes[s].ask_ppm)}</strong></button>`).join('');
       host.innerHTML=`<div class="backdrop" data-gdismiss></div><section class="modal" role="dialog" aria-modal="true" aria-label="Market details"><div class="modal-head minimal-modal-head"><button class="modal-close" id="gClose" aria-label="Close">&times;</button></div><div class="market-line">${classicBullet(r.route)}<div><div class="card-meta">${safe(r.originalType||r.type)} &middot; Locks in <span id="gLock"></span></div><h3>${safe(r.question)}</h3></div></div><div class="deal-prices">${prices}</div><label class="form-label">Tokens to risk ${tokenMark()}</label><div class="stakes">${[10,25,50,100].map(n=>`<button class="stake ${!p.custom&&p.stake===n?'selected':''}" data-gstake="${n}">${tokenMark()} ${n}</button>`).join('')}<button class="stake ${p.custom?'selected':''}" id="gOther">Other</button></div>${p.custom?`<label class="form-label" for="gStake">Custom stake</label><input class="field" id="gStake" type="number" min="10" max="250" step="1" inputmode="numeric" value="${Number.isFinite(p.stake)?p.stake:''}">`:''}<p id="gMsg" class="stake-error" role="status"></p><div class="summary-grid detail-summary"><div class="summary-box"><small>Risk</small><strong id="gRisk"></strong></div><div class="summary-box"><small>Return</small><strong id="gReturn"></strong></div><div class="summary-box"><small>Profit</small><strong id="gProfit"></strong></div></div><button class="btn fill" id="gCta" type="button">Create an Account to Play!</button><p class="fineprint" style="text-align:center">Free to play. Tokens have no cash value.</p></section>`;
       host.querySelector('[data-gdismiss]').onclick=guestClose;document.getElementById('gClose').onclick=guestClose;
-      host.querySelectorAll('[data-gside]').forEach(b=>b.onclick=()=>{p.side=b.dataset.gside;host.querySelectorAll('[data-gside]').forEach(x=>x.classList.toggle('selected',x===b));guestSheetSync();});
-      host.querySelectorAll('[data-gstake]').forEach(b=>b.onclick=()=>{p.stake=Number(b.dataset.gstake);p.custom=false;guestSheet();});
+      liveUI?.decorateDetail(host,r);
+      host.querySelectorAll('[data-gside]').forEach(b=>b.onclick=()=>{p.side=b.dataset.gside;host.querySelectorAll('[data-gside]').forEach(x=>{x.classList.toggle('selected',x===b);x.setAttribute('aria-pressed',String(x===b));});guestSheetSync();});
+      host.querySelectorAll('[data-gstake]').forEach(b=>b.onclick=()=>{const wasCustom=p.custom;p.stake=Number(b.dataset.gstake);p.custom=false;if(liveUI&&!wasCustom){host.querySelectorAll('[data-gstake]').forEach(x=>x.classList.toggle('selected',x===b));guestSheetSync();}else guestSheet();});
       document.getElementById('gOther').onclick=()=>{p.custom=true;p.stake=NaN;guestSheet();document.getElementById('gStake')?.focus();};
       const inp=document.getElementById('gStake');if(inp)inp.oninput=()=>{p.stake=inp.value===''?NaN:Number(inp.value);guestSheetSync();};
       document.getElementById('gCta').onclick=()=>guestCta();
