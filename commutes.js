@@ -59,6 +59,28 @@
     const all=leg.routes.map(r=>ride(r,leg.from,leg.to)).filter(Boolean).sort((a,b)=>b.stops.length-a.stops.length);
     return all.length?{dir:all[0].dir,stops:all[0].stops}:null;
   }
+
+  function feedPositions(feed,now=Date.now()){
+    const timestamp=Number(feed?.header?.timestamp)*1000;
+    if(!Number.isFinite(timestamp)||timestamp<now-150000||timestamp>now+30000)return null;
+    const positions=[];
+    for(const {vehicle} of feed.entity||[]){
+      const service=vehicle?.trip?.routeId,trip=vehicle?.trip?.tripId,stopId=vehicle?.stopId;
+      if(!service||!trip||typeof stopId!=='string'||!/[NS]$/.test(stopId))continue;
+      const route=/^[67]X$/.test(service)?service[0]:['GS','FS','H'].includes(service)?'S':service;
+      const stop=stopId.slice(0,-1),direction=stopId.at(-1),status=vehicle.currentStatus??2;
+      if(!isLine(route)||!stationName(stop)||![0,1,2].includes(status))continue;
+      const observed=Number(vehicle.timestamp)*1000;
+      positions.push({id:`${service}/${vehicle.trip.startDate||''}/${trip}`,service,route,stop,direction,status,older:Number.isFinite(observed)&&observed>0&&timestamp-observed>90000});
+    }
+    return positions;
+  }
+
+  function positionForLeg(leg,positions,previousId){
+    const {dir,stops}=legRide(leg);
+    const candidates=positions.filter(position=>position.direction===dir&&leg.routes.includes(position.route)&&stops.includes(position.stop));
+    return candidates.find(position=>position.id===previousId)||candidates.sort((a,b)=>Number(a.older)-Number(b.older)||stops.indexOf(a.stop)-stops.indexOf(b.stop)||a.id.localeCompare(b.id))[0]||null;
+  }
   const within=(a,b)=>a.stops.every(s=>b.stops.includes(s));
   // Other lines that make the same trip on the same tracks, such as the 4 and 5 next to the 6.
   function alsoFor(route,from,to){
@@ -188,5 +210,5 @@
       remove:id=>inOrder(()=>change(()=>list.filter(c=>c.id!==id),()=>call('delete_my_commute',{p_commute_id:id})))
     };
   }
-  return {MAX,MAX_LEGS,NAME_MAX,lines,storageKey,stationName,stationsFor,destinationsFor,directionLabel,ride,legRide,alsoFor,transfersAt,connects,routesOf,isValid,describe,load,save,upsert,reverse,locate,matches,createStore};
+  return {MAX,MAX_LEGS,NAME_MAX,lines,storageKey,stationName,stationsFor,destinationsFor,directionLabel,ride,legRide,feedPositions,positionForLeg,alsoFor,transfersAt,connects,routesOf,isValid,describe,load,save,upsert,reverse,locate,matches,createStore};
 });

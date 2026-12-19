@@ -200,7 +200,7 @@
       }
     }
     function wireCard(card, id, open) {
-      card.addEventListener('click', event => { if (!event.target.closest('button:disabled')) open(id, event.target.closest('[data-lr-pick]')?.dataset.lrPick || null); });
+      card.addEventListener('click', event => { if (!event.target.closest('a[href],button:disabled')) open(id, event.target.closest('[data-lr-pick]')?.dataset.lrPick || null); });
       card.addEventListener('pointermove', event => {
         if (event.pointerType !== 'mouse') return;
         const rect = card.getBoundingClientRect(); card.style.setProperty('--pointer-x', `${event.clientX - rect.left}px`); card.style.setProperty('--pointer-y', `${event.clientY - rect.top}px`);
@@ -337,7 +337,7 @@
       }
     }
 
-    function renderBoard(host, featuredHost, { rows, now, canTrade, open, featured = true, commute = null }) {
+    function renderBoard(host, featuredHost, { rows, now, canTrade, open, marketHref, openPage = open, featured = true, commute = null }) {
       if (!host) return;
       host.classList.remove('cards'); host.classList.add('lr-board');
       if (!host.querySelector('#boardMore')) host.innerHTML = '<div class="lr-commute-next" hidden><h2></h2><div class="lr-commute-next-card"></div></div><h2 class="lr-commute-more" hidden></h2><div class="cards lr-market-grid" id="boardMore"></div><div id="boardEmpty" class="empty"><h3>No Trains on This Track</h3><p>Checking for live markets...</p></div>';
@@ -363,11 +363,14 @@
         if (!card) {
           card = document.createElement('article'); card.className = 'market-card lr-card'; card.dataset.market = row.market_id;
           card.style.setProperty('--route', routeColors[row.route] || '#657181');
-          card.innerHTML = `<div class="lr-card-top"><span class="lr-status"><i></i><span></span></span><span class="lr-clock"></span></div><div class="lr-card-title">${badge(row.route,'small')}<button type="button" class="lr-title"></button></div><div class="lr-card-meta"></div><div class="lr-card-deadline"><span>Arrive by</span><strong></strong></div>${prices()}`;
-          wireCard(card, row.market_id, open);
+          const title = marketHref ? `<a class="lr-title" href="${safe(marketHref(row.market_id))}"></a>` : '<button type="button" class="lr-title"></button>';
+          card.innerHTML = `<div class="lr-card-top"><span class="lr-status"><i></i><span></span></span><span class="lr-clock"></span></div><div class="lr-card-title">${badge(row.route,'small')}${title}</div><div class="lr-card-meta"></div><div class="lr-card-deadline"><span>Arrive by</span><strong></strong></div>${prices()}`;
+          wireCard(card, row.market_id, openPage);
           card.classList.add('lr-card-enter'); card.addEventListener('animationend', () => card.classList.remove('lr-card-enter'), { once: true });
         }
-        marketTitle(card.querySelector('.lr-title'),row); card.querySelector('.lr-title').disabled = !canTrade(row);
+        const title = card.querySelector('.lr-title');
+        marketTitle(title,row);
+        if (!marketHref) title.disabled = !canTrade(row);
         card.querySelector('.lr-card-meta').textContent = [row.direction, row.type].filter(Boolean).join(' · ');
         const deadline=card.querySelector('.lr-card-deadline');deadline.hidden=!Number.isFinite(Date.parse(row.outcome_deadline));deadline.querySelector('strong').textContent=deadline.hidden?'':time(row.outcome_deadline)+' ET';
         card.querySelector('.lr-clock').textContent = `${secondsLeft(row, now) ? 'Locks in ' : ''}${lockLabel(row, now)}`;
@@ -386,31 +389,50 @@
     const reduceCommuteMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
     const commuteScrollBehavior = () => reduceCommuteMotion() ? 'auto' : 'smooth';
 
-    function playCommuteTrain(stop, departure = false) {
-      if (reduceCommuteMotion()) return;
-      const strip = stop.closest('.commute-stops'), train = strip.querySelector('.commute-train');
-      const stops = [...strip.querySelectorAll('.commute-stop')].filter(item => item.offsetTop === stop.offsetTop);
-      if (!train || stops.length < 2 || !strip.clientWidth) return;
-      const index = stops.indexOf(stop);
-      const destination = departure ? stops[Math.min(2, stops.length - 1)] : stop;
-      const origin = departure ? stop : stops[Math.max(0, index - 1)];
-      const center = item => item.offsetLeft + item.offsetWidth / 2;
-      const start = center(origin) - (origin === destination ? 20 : 0);
-      const end = center(destination);
-      const frame = (progress, opacity, offset) => ({
-        transform: `translate3d(${start + (end - start) * progress - 10}px, ${destination.offsetTop + 11}px, 0)`, opacity, offset,
-      });
-      for (const marker of strip.closest('.commute-strip').querySelectorAll('.commute-train')) {
-        marker.getAnimations().forEach(animation => animation.cancel());
+    const commuteMarkers = new WeakMap();
+    function placeCommuteTrain(strip,position,slide=false) {
+      const train=strip.querySelector('.commute-train'),previous=commuteMarkers.get(strip);
+      const stop=position&&[...strip.querySelectorAll('.commute-stop')].find(item=>item.dataset.commuteKey.split(':')[2]===position.stop);
+      if(previous?.stop!==stop)previous?.stop?.classList.remove('is-train-stop');
+      train.classList.toggle('is-live',!!stop);
+      if(!stop){commuteMarkers.delete(strip);return null;}
+      stop.classList.add('is-train-stop');
+      const x=stop.offsetLeft+stop.offsetWidth/2-(position.status===1?10:33),y=stop.offsetTop+11;
+      const transform=`translate3d(${Math.max(0,x)}px,${y}px,0)`;
+      if(train.style.transform!==transform){
+        const from=getComputedStyle(train).transform;
+        train.getAnimations().forEach(animation=>animation.cancel());
+        train.style.transform=transform;
+        if(slide&&previous?.position.id===position.id&&previous.y===y&&!reduceCommuteMotion()&&from!=='none'){
+          train.animate([{transform:from},{transform}],{duration:540,easing:'cubic-bezier(.2,.75,.25,1)'});
+        }
       }
-      train.animate([frame(0,0,0), frame(.12,1,.18), frame(.92,1,.78), frame(1,0,1)], { duration: departure ? 850 : 540, easing: 'ease-in-out' });
+      commuteMarkers.set(strip,{position,stop,y});
+      return stop;
+    }
+
+    function updateCommuteTrains(map,legs){
+      map.querySelectorAll('.commute-stops').forEach((strip,index)=>{
+        const {position,available}=legs[index];
+        const stop=placeCommuteTrain(strip,position,true);
+        const status=strip.closest('.commute-leg').querySelector('.commute-train-status'),label=status.querySelector('span');
+        status.querySelector('button').hidden=!stop;
+        if(!stop){label.textContent=available?'No train reported on this leg':'Live train position unavailable';return;}
+        const station=stop.querySelector('span').textContent;
+        const state=position.older?(position.status===1?'last reported at':'last reported toward'):['arriving at','at','toward'][position.status];
+        label.textContent=`MTA · ${position.service} train ${state} ${station}`;
+      });
     }
 
     function enhanceCommuteMap(map, reveal) {
-      const resize = new ResizeObserver(entries => entries.forEach(entry => updateEdges(entry.target)));
+      const resize = new ResizeObserver(entries => entries.forEach(({target})=>{
+        updateEdges(target);
+        const marker=commuteMarkers.get(target);
+        if(marker)placeCommuteTrain(target,marker.position);
+      }));
       function updateEdges(strip) {
         const track = strip.closest('.commute-track');
-        const controls = track.previousElementSibling.querySelector('.commute-scroll-controls');
+        const controls = strip.closest('.commute-leg').querySelector('.commute-scroll-controls');
         const max = strip.scrollWidth - strip.clientWidth;
         const canScroll = max > 2 && strip.clientWidth > 0;
         const back = canScroll && strip.scrollLeft > 2;
@@ -422,7 +444,13 @@
         track.classList.toggle('can-scroll-forward', forward);
       }
       for (const strip of map.querySelectorAll('.commute-stops')) {
-        const controls = strip.closest('.commute-track').previousElementSibling.querySelector('.commute-scroll-controls');
+        const leg=strip.closest('.commute-leg'),controls=leg.querySelector('.commute-scroll-controls');
+        leg.querySelector('.commute-train-status button').onclick=()=>{
+          const stop=commuteMarkers.get(strip)?.stop;
+          if(!stop)return;
+          if(strip.scrollWidth>strip.clientWidth+2)focusCommuteStop(stop);
+          else stop.scrollIntoView({block:'nearest',behavior:commuteScrollBehavior()});
+        };
         controls.onclick = event => {
           const step = event.target.closest('button[data-commute-scroll]');
           if (!step || step.getAttribute('aria-disabled') === 'true') return;
@@ -441,11 +469,7 @@
         board.focus({ preventScroll: true });
         board.scrollIntoView({ block: 'start', behavior: commuteScrollBehavior() });
       };
-      if (reveal) {
-        map.classList.add('commute-reveal');
-        const first = map.querySelector('.commute-stop');
-        if (first) playCommuteTrain(first, true);
-      }
+      if (reveal) map.classList.add('commute-reveal');
       return () => resize.disconnect();
     }
 
@@ -454,10 +478,9 @@
       if (strip.scrollWidth > strip.clientWidth + 2) {
         strip.scrollTo({ left: stop.offsetLeft + (stop.offsetWidth - strip.clientWidth) / 2, behavior: commuteScrollBehavior() });
       }
-      playCommuteTrain(stop);
     }
 
-    function decorateDetail(host, row, { focusTicket = false } = {}) {
+    function decorateDetail(host, row, { focusTicket = false, page = false } = {}) {
       const modal = host.querySelector('section.modal[aria-label="Market details"]');
       if (!modal) return;
       modal.classList.add('lr-market-detail');
@@ -474,6 +497,18 @@
       layout.append(market,ticket); modal.append(layout);
       const back=modal.querySelector('.modal-close');
       if(back)back.innerHTML='<span class="lr-desktop-close" aria-hidden="true">×</span><span class="lr-mobile-back" aria-hidden="true">‹ Markets</span>';
+      if (page) {
+        modal.classList.remove('modal');
+        modal.classList.add('lr-market-page-content');
+        modal.removeAttribute('role');
+        modal.removeAttribute('aria-modal');
+        modal.querySelector('.modal-head')?.remove();
+        host.querySelector('.backdrop')?.remove();
+        const question = market.querySelector('.market-line h3');
+        const heading = document.createElement('h1');
+        heading.textContent = question.textContent;
+        question.replaceWith(heading);
+      }
       const action=ticket.querySelector('#gCta,#reviewPick'),status=ticket.querySelector('#gMsg,#liveQuoteStatus');
       if(action){
         const bar=document.createElement('div');bar.className='lr-detail-actionbar';bar.innerHTML='<span class="lr-mobile-ticket-summary" aria-live="off"></span>';
@@ -481,7 +516,7 @@
       }
       ticket.querySelectorAll('[data-side],[data-gside]').forEach(button => button.setAttribute('aria-pressed', String(button.classList.contains('selected'))));
       syncChart(market.querySelector('.lr-chart'), row);
-      if(focusTicket && matchMedia('(max-width: 750px)').matches){
+      if(!page && focusTicket && matchMedia('(max-width: 750px)').matches){
         requestAnimationFrame(()=>{if(!modal.isConnected)return;ticket.querySelector('.selected[data-side],.selected[data-gside]')?.focus({preventScroll:true});modal.scrollTo({top:ticket.getBoundingClientRect().top-modal.getBoundingClientRect().top+modal.scrollTop-54,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});});
       }
     }
@@ -499,7 +534,7 @@
       document.body.append(notice); setTimeout(() => notice.remove(), 2300);
     }
 
-    return { record: (rows, now) => history.record(rows, now), renderBoard, decorateDetail, showReward, syncTicketSummary, enhanceCommuteMap, focusCommuteStop,
+    return { record: (rows, now) => history.record(rows, now), renderBoard, decorateDetail, showReward, syncTicketSummary, enhanceCommuteMap, focusCommuteStop, updateCommuteTrains,
       syncDetail: (host, row) => syncChart(host?.querySelector('.lr-chart'), row) };
   }
   return { create, createHistory, sampleHistory, closingMarket, featuredRoutes, wrap, lockLabel, secondsLeft };

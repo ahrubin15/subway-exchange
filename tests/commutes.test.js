@@ -69,6 +69,18 @@ test('falls back to names when a market has no stop ID',()=>{
   assert.equal(C.matches(work,m('33 St')),false,'unknown direction never matches');
 });
 
+test('live vehicle markers use reported stops, the correct direction, and a fresh feed',()=>{
+  const now=1800000000000,timestamp=now/1000;
+  const train=(tripId,routeId,stopId,currentStatus,secondsAgo=0)=>({vehicle:{trip:{tripId,routeId},stopId,currentStatus,timestamp:timestamp-secondsAgo}});
+  const feed={header:{timestamp},entity:[train('front','6','632N',1),train('next','6','631N',2),train('other-way','6','632S',1),train('express','7X','721N',0,100),train('no-position','7','',2)]};
+  const positions=C.feedPositions(feed,now);
+  assert.deepEqual(positions.map(({route,stop,status,older})=>[route,stop,status,older]),[['6','632',1,false],['6','631',2,false],['6','632',1,false],['7','721',0,true]]);
+  assert.equal(C.positionForLeg(work.legs[0],positions).stop,'632');
+  assert.equal(C.positionForLeg(work.legs[0],positions,positions[1].id).stop,'631');
+  assert.equal(C.positionForLeg(work.legs[1],positions).service,'7X');
+  assert.equal(C.feedPositions(feed,now+151000),null);
+});
+
 test('upsert adds, edits, names, and rejects bad input',()=>{
   const one=C.upsert([],{...work,name:'  '}).list;
   assert.equal(one[0].name,'To Court Sq');
