@@ -383,6 +383,80 @@
       renderCarousel(featuredHost,sorted,now,canTrade,open,featured && !commute);
     }
 
+    const reduceCommuteMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const commuteScrollBehavior = () => reduceCommuteMotion() ? 'auto' : 'smooth';
+
+    function playCommuteTrain(stop, departure = false) {
+      if (reduceCommuteMotion()) return;
+      const strip = stop.closest('.commute-stops'), train = strip.querySelector('.commute-train');
+      const stops = [...strip.querySelectorAll('.commute-stop')].filter(item => item.offsetTop === stop.offsetTop);
+      if (!train || stops.length < 2 || !strip.clientWidth) return;
+      const index = stops.indexOf(stop);
+      const destination = departure ? stops[Math.min(2, stops.length - 1)] : stop;
+      const origin = departure ? stop : stops[Math.max(0, index - 1)];
+      const center = item => item.offsetLeft + item.offsetWidth / 2;
+      const start = center(origin) - (origin === destination ? 20 : 0);
+      const end = center(destination);
+      const frame = (progress, opacity, offset) => ({
+        transform: `translate3d(${start + (end - start) * progress - 10}px, ${destination.offsetTop + 11}px, 0)`, opacity, offset,
+      });
+      for (const marker of strip.closest('.commute-strip').querySelectorAll('.commute-train')) {
+        marker.getAnimations().forEach(animation => animation.cancel());
+      }
+      train.animate([frame(0,0,0), frame(.12,1,.18), frame(.92,1,.78), frame(1,0,1)], { duration: departure ? 850 : 540, easing: 'ease-in-out' });
+    }
+
+    function enhanceCommuteMap(map, reveal) {
+      const resize = new ResizeObserver(entries => entries.forEach(entry => updateEdges(entry.target)));
+      function updateEdges(strip) {
+        const track = strip.closest('.commute-track');
+        const controls = track.previousElementSibling.querySelector('.commute-scroll-controls');
+        const max = strip.scrollWidth - strip.clientWidth;
+        const canScroll = max > 2 && strip.clientWidth > 0;
+        const back = canScroll && strip.scrollLeft > 2;
+        const forward = canScroll && strip.scrollLeft < max - 2;
+        controls.hidden = !canScroll;
+        controls.firstElementChild.setAttribute('aria-disabled', String(!back));
+        controls.lastElementChild.setAttribute('aria-disabled', String(!forward));
+        track.classList.toggle('can-scroll-back', back);
+        track.classList.toggle('can-scroll-forward', forward);
+      }
+      for (const strip of map.querySelectorAll('.commute-stops')) {
+        const controls = strip.closest('.commute-track').previousElementSibling.querySelector('.commute-scroll-controls');
+        controls.onclick = event => {
+          const step = event.target.closest('button[data-commute-scroll]');
+          if (!step || step.getAttribute('aria-disabled') === 'true') return;
+          strip.scrollBy({ left: Number(step.dataset.commuteScroll) * strip.clientWidth * .7, behavior: commuteScrollBehavior() });
+        };
+        strip.addEventListener('scroll', () => updateEdges(strip), { passive: true });
+        updateEdges(strip);
+        resize.observe(strip);
+      }
+      map.querySelector('.commute-selection a').onclick = event => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const board = document.getElementById('liveCards');
+        if (!board) return;
+        event.preventDefault();
+        board.tabIndex = -1;
+        board.focus({ preventScroll: true });
+        board.scrollIntoView({ block: 'start', behavior: commuteScrollBehavior() });
+      };
+      if (reveal) {
+        map.classList.add('commute-reveal');
+        const first = map.querySelector('.commute-stop');
+        if (first) playCommuteTrain(first, true);
+      }
+      return () => resize.disconnect();
+    }
+
+    function focusCommuteStop(stop) {
+      const strip = stop.closest('.commute-stops');
+      if (strip.scrollWidth > strip.clientWidth + 2) {
+        strip.scrollTo({ left: stop.offsetLeft + (stop.offsetWidth - strip.clientWidth) / 2, behavior: commuteScrollBehavior() });
+      }
+      playCommuteTrain(stop);
+    }
+
     function decorateDetail(host, row, { focusTicket = false } = {}) {
       const modal = host.querySelector('section.modal[aria-label="Market details"]');
       if (!modal) return;
@@ -425,7 +499,7 @@
       document.body.append(notice); setTimeout(() => notice.remove(), 2300);
     }
 
-    return { record: (rows, now) => history.record(rows, now), renderBoard, decorateDetail, showReward, syncTicketSummary,
+    return { record: (rows, now) => history.record(rows, now), renderBoard, decorateDetail, showReward, syncTicketSummary, enhanceCommuteMap, focusCommuteStop,
       syncDetail: (host, row) => syncChart(host?.querySelector('.lr-chart'), row) };
   }
   return { create, createHistory, sampleHistory, closingMarket, featuredRoutes, wrap, lockLabel, secondsLeft };

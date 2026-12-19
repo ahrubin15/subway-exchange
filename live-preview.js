@@ -373,7 +373,7 @@ window.SubwayLivePreview = {
       finally{authSigningOut=false;if(button)button.disabled=false;}
     }
     function clearLocalSession(message){
-      authUserId=null;lineConfig.clear();configSignature='';selectedRoute='ALL';selectedType='All Types';commutes=[];commuteStore=null;selectedCommute='';selectedStop='';commuteSignature='';document.getElementById('liveCommuteForm')?.remove();
+      authUserId=null;lineConfig.clear();configSignature='';selectedRoute='ALL';selectedType='All Types';commutes=[];commuteStore=null;selectedCommute='';selectedStop='';commuteSignature='';stopCommuteMotion?.();stopCommuteMotion=null;document.getElementById('liveCommuteForm')?.remove();
       document.getElementById('livePurchase')?.remove();document.body.classList.remove('modal-open');
       const token=state.token;state.generation++;state.token=null;state.rows=[];state.board.clear();clearTimeout(state.toastTimer);const toastSlot=document.getElementById('toastSlot');if(toastSlot)toastSlot.innerHTML='';state.settlementSeen=null;state.expandedTickets.clear();state.evidenceTickets.clear();state.player=null;state.error='';state.updated=null;state.busy=false;state.tickets=null;state.portfolioError='';state.portfolioBusy=false;state.tab='lines';state.portfolioTab='active';state.txRows=null;state.txFilter='ALL';state.txBusy=false;state.txMore=false;state.txError='';state.txEpoch++;state.txExpanded.clear();state.txUpdated=0;state.purchase=null;state.purchaseBusy=false;state.notice='';state.rewards=null;state.referrals=null;state.avatarLine="6";state.receipts=null;state.avatarBusy=false;state.rewardInfo=false;state.meBusy=false;state.meError='';state.meDraft=null;state.accountEmail='';state.rewardBusy=false;state.socialEpoch++;state.socialBusy=false;state.crews=[];state.crewRows=[];state.rankRows=[];state.crewId=null;state.inviteCode='';state.crewSettings=false;state.socialError='';document.getElementById('liveSocialStyle')?.remove();document.getElementById('weeklyCelebrate')?.remove();
       document.getElementById('headerBalance').textContent='\u2014';signInView(message);
@@ -740,7 +740,7 @@ window.SubwayLivePreview = {
     }
     // --- Saved commutes: rules and storage are in commutes.js; this is the UI on the Lines tab. ---
     const commuteApi=window.SubwayCommutes||null;
-    let commutes=[],commuteStore=null,commuteCheckAt=0,selectedCommute='',selectedStop='',commuteSignature='';
+    let commutes=[],commuteStore=null,commuteCheckAt=0,selectedCommute='',selectedStop='',commuteSignature='',stopCommuteMotion=null;
     const activeCommute=()=>commutes.find(c=>c.id===selectedCommute)||null;
     const inGame=r=>lineConfig.get(r)?.enabled===true;
     const listWords=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
@@ -749,6 +749,7 @@ window.SubwayLivePreview = {
     const onCommute=(c,r)=>{const at=commuteApi.locate(c,r);return !!at&&(!selectedStop||selectedStop===at.leg+':'+at.stop);};
     function setupCommutes(filters){
       if(!commuteApi)return;
+      stopCommuteMotion?.();stopCommuteMotion=null;
       commuteStore=commuteApi.createStore({storage:localStorageSafe(),userId:authUserId,call:(name,args)=>rpc(name,state.token,args),newId:()=>crypto.randomUUID()});
       commuteCheckAt=0;commutes=commuteStore.list();selectedCommute='';selectedStop='';commuteSignature='';
       const el=document.createElement('section');el.id='liveCommutes';el.className='shell-section';el.dataset.liveLines='true';
@@ -796,8 +797,10 @@ window.SubwayLivePreview = {
           const direction=safe(commuteApi.directionLabel(l.from,trip.dir));
           return '<div class="commute-leg" style="--train:'+(routeColors[l.routes[0]]||'#3e526a')+'">'+
             (i?'<p class="commute-transfer">Transfer at '+name(l.from)+'</p>':'')+
-            '<div class="commute-leg-head">'+l.routes.map(r=>classicBullet(r,'small')).join('')+'<span>'+direction+(off.length?' \u00b7 <em>'+(off.length===l.routes.length?'':safe(off.join(', '))+' ')+'not in the game yet</em>':'')+'</span></div><div class="commute-stops">'+
-            trip.stops.map(s=>'<button type="button" class="commute-stop'+(s===l.from||s===l.to?' is-end':'')+'" data-commute-key="stop:'+i+':'+safe(s)+'"><i aria-hidden="true"></i><span>'+name(s)+'</span><b hidden></b></button>').join('')+'</div></div>';
+            '<div class="commute-leg-head">'+l.routes.map(r=>classicBullet(r,'small')).join('')+'<span>'+direction+(off.length?' \u00b7 <em>'+(off.length===l.routes.length?'':safe(off.join(', '))+' ')+'not in the game yet</em>':'')+'</span>'+
+            (liveUI?'<div class="commute-scroll-controls" hidden><button type="button" data-commute-scroll="-1" aria-label="Previous stops on '+safe(l.routes[0])+'">‹</button><button type="button" data-commute-scroll="1" aria-label="More stops on '+safe(l.routes[0])+'">›</button></div>':'')+
+            '</div><div class="commute-track"><div class="commute-stops">'+(liveUI?'<span class="commute-train" aria-hidden="true"></span>':'')+
+            trip.stops.map(s=>'<button type="button" class="commute-stop'+(s===l.from||s===l.to?' is-end':'')+'" data-commute-key="stop:'+i+':'+safe(s)+'"><i aria-hidden="true"></i><span>'+name(s)+'</span><b hidden></b></button>').join('')+'</div></div></div>';
         }).join('')+'</div>'+(first.to?'':'<p class="commute-hint">Edit this commute to add where you get off, and it will show every station on the way.</p>')+'</div>';
     }
     function renderCommutes(){
@@ -805,21 +808,44 @@ window.SubwayLivePreview = {
       const rows=state.error?[]:visibleRows().filter(r=>r.current!==false&&tradable(r));
       const items=commutes.map(c=>({c,n:rows.filter(r=>commuteApi.matches(c,r)).length}));
       const active=activeCommute(),chips=el.querySelector('.chiprow'),map=el.querySelector('[data-commute-map]');
-      const signature=JSON.stringify([selectedCommute,items]);
+      const signature=JSON.stringify(commutes.map(c=>[c,c.legs.map(l=>routeColors[l.routes[0]])]));
       if(signature!==commuteSignature){
         commuteSignature=signature;
         const focused=chips.contains(document.activeElement)?document.activeElement.dataset.commuteKey:null,scroll=chips.scrollLeft;
         el.querySelector(':scope > .commute-hint').hidden=!!commutes.length;
-        chips.innerHTML=items.map(({c,n})=>'<button type="button" class="chip commute-chip '+(c.id===selectedCommute?'is-on':'')+'" data-commute-key="'+safe(c.id)+'" aria-pressed="'+(c.id===selectedCommute)+'" aria-label="'+safe(c.name+', '+commuteApi.describe(c)+', '+plural(n,'open market'))+'"><span class="commute-bullets" aria-hidden="true">'+c.legs.map(l=>classicBullet(l.routes[0],'small')).join('')+'</span><span>'+safe(c.name)+'</span><b>'+n+'</b></button>').join('')+
+        chips.innerHTML=commutes.map(c=>'<button type="button" class="chip commute-chip" data-commute-key="'+safe(c.id)+'"><span class="commute-bullets" aria-hidden="true">'+c.legs.map(l=>classicBullet(l.routes[0],'small')).join('')+'</span><span>'+safe(c.name)+'</span><b></b></button>').join('')+
           (commutes.length<commuteApi.MAX?'<button type="button" class="chip commute-chip commute-add" data-commute-key="add">+ Add commute</button>':'');
         chips.scrollLeft=scroll;
         if(focused)[...chips.children].find(b=>b.dataset.commuteKey===focused)?.focus({preventScroll:true});
       }
-      const mapKey=active?JSON.stringify([active.id,active.legs,commuteApi.routesOf(active).map(r=>[routeColors[r],inGame(r)])]):'';
+      items.forEach(({c,n},index)=>{
+        const chip=chips.children[index],on=c.id===selectedCommute;
+        if(chip.getAttribute('aria-pressed')!==String(on)){
+          chip.classList.toggle('is-on',on);chip.setAttribute('aria-pressed',String(on));
+        }
+        const badge=chip.querySelector('b');
+        if(badge.textContent!==String(n)){
+          badge.textContent=n;chip.setAttribute('aria-label',c.name+', '+commuteApi.describe(c)+', '+plural(n,'open market'));
+        }
+      });
+      const tripKey=active?JSON.stringify([active.id,active.legs]):'';
+      const mapKey=active?JSON.stringify([tripKey,commuteApi.routesOf(active).map(r=>[routeColors[r],inGame(r)])]):'';
       if(map.dataset.key!==mapKey){
         const focused=map.contains(document.activeElement)?document.activeElement.dataset.commuteKey:null;
+        const reveal=map.dataset.trip!==tripKey;
+        const scroll=reveal?[]:[...map.querySelectorAll('.commute-stops')].map(strip=>strip.scrollLeft);
+        stopCommuteMotion?.();stopCommuteMotion=null;
         map.dataset.key=mapKey;
-        map.innerHTML=active?commuteMap(active):'';
+        map.dataset.trip=tripKey;
+        const previous=map.firstElementChild;
+        if(!active&&previous&&liveUI&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+          previous.inert=true;previous.style.overflow='hidden';
+          previous.animate([{height:`${previous.offsetHeight}px`,opacity:getComputedStyle(previous).opacity},{height:'0px',marginTop:'0px',opacity:0}],{duration:220,easing:'ease-out',fill:'both'}).onfinish=()=>previous.remove();
+        }else map.innerHTML=active?commuteMap(active):'';
+        if(active){
+          map.querySelectorAll('.commute-stops').forEach((strip,index)=>{if(scroll[index])strip.scrollLeft=scroll[index];});
+          stopCommuteMotion=liveUI?.enhanceCommuteMap(map.firstElementChild,reveal);
+        }
         if(focused)[...map.querySelectorAll('[data-commute-key]')].find(b=>b.dataset.commuteKey===focused)?.focus({preventScroll:true});
       }
       if(!active)return;
@@ -861,10 +887,11 @@ window.SubwayLivePreview = {
           const section=button.closest('#liveCommutes');
           const previousStop=[...section.querySelectorAll('.commute-stop')].find(item=>item.dataset.commuteKey==='stop:'+previous&&!item.disabled);
           (previousStop||section.querySelector('.commute-chip.is-on'))?.focus({preventScroll:true});
-        }
+        }else if(selectedStop&&button.isConnected)liveUI?.focusCommuteStop(button);
         return;
       }
       selectCommute(selectedCommute===key?'':key);
+      button.scrollIntoView({ block:'nearest',inline:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth' });
     }
     function selectCommute(id){selectedCommute=id;selectedStop='';selectedRoute='ALL';selectedType='All Types';renderClassicRows();}
     function renderEmptyBoard(box){
