@@ -2,6 +2,17 @@
 
 A free-to-play fictional-token NYC transit prediction game. **Not real-money betting.**
 
+## UI redesign branch preview
+
+Open `index.html` from a local static web server for the redesigned market browser, prediction ticket, portfolio and guest pass experiment.
+
+- Guests receive 250 browser-local practice Tokens and can make two simulated predictions. Guest stakes are capped at 100 Tokens to leave enough for a second pick.
+- After the second prediction, the preview offers a local account with a one-time 1,000-Token welcome grant. Practice history and account balances remain separate.
+- The sample board and quick simulated settlement allow testing without creating production accounts or placing live tickets. `?live=1` opens the existing server-backed integration with the redesign skin. `?classic=1` opens the previous local demo.
+- A production guest trial would need a server-authoritative anonymous identity, enforced trade limits, authoritative settlements, and a one-time signup grant. The branch prototype does not change database schemas or the deployed engine.
+
+Run the trial state tests with `node --test tests/redesign-trial.test.js`.
+
 ## Current Status
 
 - `index.html` — approved v0.6.1 frontend review; deployable unchanged using GitHub Pages `main / (root)`.

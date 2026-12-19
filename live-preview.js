@@ -662,7 +662,8 @@ window.SubwayLivePreview = {
 
 
     const routeColors={ALL:'#3e526a','1':'#EE352E','2':'#EE352E','3':'#EE352E','4':'#00933C','5':'#00933C','6':'#00933C','7':'#B933AD',A:'#0039A6',C:'#0039A6',E:'#0039A6',B:'#FF6319',D:'#FF6319',F:'#FF6319',M:'#FF6319',G:'#6CBE45',J:'#996633',Z:'#996633',L:'#A7A9AC',N:'#FCCC0A',Q:'#FCCC0A',R:'#FCCC0A',W:'#FCCC0A',S:'#808183'};
-    let selectedRoute='ALL',selectedType='All Types',lineConfig=new Map(),configSignature='';
+    let selectedRoute='ALL',selectedType='All Types',lineConfig=new Map(),configSignature='',marketSearch='';
+    const marketMatchesSearch=(market,query)=>!query||`${market.question} ${market.station} ${market.direction} ${market.route}`.toLowerCase().includes(query.toLowerCase().trim());
     const typeLabel=t=>t==='NEXT_TRAIN'?'Next Train':t==='UPCOMING_TRAIN'?'Upcoming Train':String(t).toLowerCase().replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
     function availableMarketRows(){
       // Use the latest successful snapshot; brief quote refreshes do not remove filters.
@@ -706,7 +707,8 @@ window.SubwayLivePreview = {
       const sections=main.querySelectorAll('[data-live-lines]');
       sections[0].classList.add('filters-section');
       renderLineFilters();
-      sections[1].innerHTML='<p id="liveStatus" class="fineprint" role="status"></p><div id="liveCards"></div><p class="intro-note">Live beta markets. Available lines and types update automatically.</p><button id="liveRefresh" class="tiny-action">Refresh</button>';
+      sections[1].innerHTML='<div class="sx-market-tools"><label class="sx-market-search"><span>Search markets</span><input type="search" id="liveMarketSearch" class="field" placeholder="Find a station or train"></label><button id="liveRefresh" class="tiny-action">Refresh</button></div><p id="liveStatus" class="fineprint" role="status"></p><div id="liveCards"></div><p class="intro-note">Live beta markets. Available lines and types update automatically.</p>';
+      const search=document.getElementById('liveMarketSearch');search.value=marketSearch;search.oninput=()=>{marketSearch=search.value;renderClassicRows();};
       document.getElementById('liveRefresh').onclick=()=>refresh();
       const style=document.createElement('style');style.textContent='[hidden]{display:none!important}.route-filter:disabled,.chip:disabled{opacity:.4;cursor:not-allowed}#livePurchase .rh-swipe{touch-action:none}#livePurchase .rh-swipe[aria-disabled="true"]{opacity:.5;pointer-events:none}';document.head.appendChild(style);
     }
@@ -714,7 +716,7 @@ window.SubwayLivePreview = {
       if(!state.token||state.tab!=='lines'||!document.getElementById('liveCards'))return;
       renderLineFilters();
       const host=document.getElementById('liveCards');
-      const matches=r=>(selectedRoute==='ALL'||r.route===selectedRoute)&&(selectedType==='All Types'||r.type===selectedType);
+      const matches=r=>(selectedRoute==='ALL'||r.route===selectedRoute)&&(selectedType==='All Types'||r.type===selectedType)&&marketMatchesSearch(r,marketSearch);
       const fresh=new Map(visibleRows().filter(matches).map(r=>[r.market_id,r]));
       if(!host.querySelector('#boardMore'))host.innerHTML='<div id="boardFeaturedHead" class="section-label"><h2>Featured For You</h2><span class="dashes"></span></div><div class="cards" id="boardFeatured"></div><div id="boardMoreHead" class="section-label" style="margin-top:20px"><h2>More on the Board</h2><span class="dashes"></span></div><div class="cards" id="boardMore"></div><div id="boardEmpty" class="empty">'+classicBullet('6')+'<h3>No Trains on This Track</h3><p>Checking for live markets...</p></div>';
       const featured=host.querySelector('#boardFeatured'),more=host.querySelector('#boardMore');
@@ -971,7 +973,7 @@ window.SubwayLivePreview = {
     const GUEST_DEFAULT=true; // kill switch: set false, or use ?guest=0 to force it off for testing
     const guestParam=new URLSearchParams(location.search).get('guest');
     const guestEnabled=guestParam==='0'?false:(guestParam==='1'||GUEST_DEFAULT);
-    const guest={on:false,rows:[],loaded:false,busy:false,error:'',fails:0,timer:null,tick:null,route:'ALL',type:'All Types',sig:'',pick:null,signature:''};
+    const guest={on:false,rows:[],loaded:false,busy:false,error:'',fails:0,timer:null,tick:null,route:'ALL',type:'All Types',search:'',sig:'',pick:null,signature:''};
     const draftKey='sx_draft_v1',draftTtl=30*60*1000;
     const track=(name,props={})=>{try{if(typeof window.sxTrack==='function')window.sxTrack(name,props);}catch{}};
     const guestStyle=document.createElement('style');
@@ -1004,8 +1006,9 @@ window.SubwayLivePreview = {
       guest.on=true;guest.loaded=false;guest.fails=0;guest.error='';guest.sig='';
       document.querySelector('.sticky-nav').hidden=true;setChrome('out');
       const so=document.getElementById('liveLogout');if(so)so.hidden=true;
-      main.innerHTML='<div class="pagehead"><div><h1>Lines</h1><p>Predict NYC subway arrivals. Always free to play.</p></div><button class="btn secondary guest-login" id="guestLogin" type="button">Log in</button></div><div class="ticker"><span>● <strong>LIVE MTA DATA</strong> · Virtual Tokens</span></div><section class="shell-section filters-section" id="guestFilters"></section><section class="shell-section"><p id="guestStatus" class="fineprint" role="status">Loading live markets...</p><div class="cards" id="guestCards"></div><p class="intro-note">Free to play. Tokens have no cash value.</p></section>';
+      main.innerHTML='<div class="pagehead"><div><h1>Markets</h1><p>Predict NYC subway arrivals. Always free to play.</p></div><button class="btn secondary guest-login" id="guestLogin" type="button">Log in</button></div><div class="ticker"><span>● <strong>LIVE MTA DATA</strong> · Virtual Tokens</span></div><section class="shell-section filters-section" id="guestFilters"></section><section class="shell-section"><div class="sx-market-tools"><label class="sx-market-search"><span>Search markets</span><input id="guestMarketSearch" class="field" type="search" placeholder="Find a station or train"></label></div><p id="guestStatus" class="fineprint" role="status">Loading live markets...</p><div class="cards" id="guestCards"></div><p class="intro-note">Free to play. Tokens have no cash value.</p></section>';
       document.getElementById('guestLogin').onclick=()=>guestExit('');
+      const search=document.getElementById('guestMarketSearch');search.value=guest.search;search.oninput=()=>{guest.search=search.value;guest.sig='';guestRender();};
       track('landing_view');
       clearInterval(guest.timer);clearInterval(guest.tick);
       guest.timer=setInterval(guestLoad,6000);
@@ -1031,7 +1034,7 @@ window.SubwayLivePreview = {
           guest.fsig='';guest.sig='';guestRender();
         });
       }
-      const shown=rows.filter(r=>(guest.route==='ALL'||r.route===guest.route)&&(guest.type==='All Types'||r.type===guest.type));
+      const shown=rows.filter(r=>(guest.route==='ALL'||r.route===guest.route)&&(guest.type==='All Types'||r.type===guest.type)&&marketMatchesSearch(r,guest.search));
       const sig=JSON.stringify(shown.map(r=>[r.market_id,r.quotes.YES.ask_ppm,r.quotes.NO.ask_ppm]));
       if(sig!==guest.sig){
         guest.sig=sig;
