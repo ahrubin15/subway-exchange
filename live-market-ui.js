@@ -50,8 +50,33 @@
     };
   }
 
-  function create({ safe, fmt, badge, routeColors, time }) {
+  function sampleHistory(marketId, firstQuote) {
+    let seed = 2166136261;
+    for (const character of marketId) seed = Math.imul(seed ^ character.codePointAt(0), 16777619);
+    const next = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 2 ** 32;
+    };
+    const midpoint = (firstQuote.YES + 100 - firstQuote.NO) / 2;
+    const range = Math.min(20, 3 + Math.min(midpoint, 100 - midpoint) * .55);
+    const price = value => Math.round(Math.max(.1, Math.min(99.9, value)) * 10) / 10;
+    let time = firstQuote.time, move = 0;
+    const points = Array.from({ length: 36 }, (_, index) => {
+      time -= 2500 + Math.round(next() * 9000);
+      const activity = next();
+      if (activity > .28) {
+        const size = activity > .81 ? .64 : .26;
+        move = Math.max(-range, Math.min(range, move * .86 + (next() * 2 - 1) * range * size));
+      }
+      const spread = (next() - .5) * .8;
+      return { key: `sample-${index}`, time, YES: price(firstQuote.YES + move + spread), NO: price(firstQuote.NO - move + spread), simulated: true };
+    });
+    return points.reverse();
+  }
+
+  function create({ safe, fmt, badge, routeColors, time, simulateHistory = false }) {
     const history = createHistory();
+    const samples = new WeakMap();
     const chartState = new WeakMap();
     const carousels = new WeakMap();
     const chartWindow = new ResizeObserver(entries => {
@@ -60,14 +85,23 @@
     });
     const clock = at => new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit', timeZone: 'America/New_York' });
 
+    function chartPoints(marketId) {
+      const observed = history.get(marketId), first = observed[0];
+      if (!simulateHistory || !first) return observed;
+      if (!samples.has(first)) samples.set(first, sampleHistory(marketId, first));
+      return [...samples.get(first), ...observed];
+    }
+
     function chartMarkup(row) {
-      return `<div class="lr-chart" data-quote-chart="${safe(row.market_id)}"><div class="lr-chart-heading"><strong>Price history</strong><span>Observed this session</span></div><div class="lr-chart-plot"><canvas aria-label="YES and NO quoted prices over time" role="img"></canvas><div class="lr-chart-tooltip" hidden></div></div><div class="lr-chart-legend"><span class="lr-legend-yes"><i></i> YES <b data-chart-price="YES">${fmt(row.quotes.YES.ask_ppm)}</b></span><span class="lr-legend-no"><i></i> NO <b data-chart-price="NO">${fmt(row.quotes.NO.ask_ppm)}</b></span><span class="lr-chart-note" data-chart-note></span></div></div>`;
+      const source = simulateHistory ? 'Simulated history' : 'Observed this session';
+      const description = simulateHistory ? 'Simulated YES and NO price history with observed quotes at the end' : 'YES and NO quoted prices over time';
+      return `<div class="lr-chart" data-quote-chart="${safe(row.market_id)}"><div class="lr-chart-heading"><strong>Price history</strong><span${simulateHistory ? ' class="lr-chart-simulated"' : ''}>${source}</span></div><div class="lr-chart-plot"><canvas aria-label="${description}" role="img"></canvas><div class="lr-chart-tooltip" hidden></div></div><div class="lr-chart-legend"><span class="lr-legend-yes"><i></i> YES <b data-chart-price="YES">${fmt(row.quotes.YES.ask_ppm)}</b></span><span class="lr-legend-no"><i></i> NO <b data-chart-price="NO">${fmt(row.quotes.NO.ask_ppm)}</b></span><span class="lr-chart-note" data-chart-note></span></div></div>`;
     }
 
     function draw(canvas, point = null) {
       const chart = canvas.closest('[data-quote-chart]');
       if (!chart) return;
-      const points = history.get(chart.dataset.quoteChart), width = canvas.clientWidth, height = canvas.clientHeight;
+      const points = chartPoints(chart.dataset.quoteChart), width = canvas.clientWidth, height = canvas.clientHeight;
       if (!width || !height) return;
       const scale = window.devicePixelRatio || 1, left = 7, right = 39, top = 12, bottom = 24;
       canvas.width = Math.round(width * scale); canvas.height = Math.round(height * scale);
@@ -82,9 +116,33 @@
         ctx.fillStyle = '#a2a8b2'; ctx.fillText(`${price}%`, width - right + 6, y(price));
       }
       if (!last) return;
+      const firstObserved = points.findIndex(item => !item.simulated);
+      const sample = firstObserved > 0 ? points.slice(0, firstObserved + 1) : [];
+      const observed = sample.length ? points.slice(firstObserved) : points;
+      function trace(series, side, stepped) {
+        ctx.beginPath();
+        ctx.moveTo(x(series[0]), y(series[0][side]));
+        for (let index = 1; index < series.length; index++) {
+          const item = series[index];
+          if (stepped) ctx.lineTo(x(item), y(series[index - 1][side]));
+          ctx.lineTo(x(item), y(item[side]));
+        }
+      }
       for (const side of sides) {
-        ctx.strokeStyle = colors[side]; ctx.lineWidth = 2.1; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.beginPath();
-        points.forEach((item, index) => index ? ctx.lineTo(x(item), y(item[side])) : ctx.moveTo(x(item), y(item[side]))); ctx.stroke();
+        ctx.strokeStyle = colors[side]; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+        if (sample.length) {
+          const baseline = height - bottom;
+          const fill = ctx.createLinearGradient(0, top, 0, baseline);
+          fill.addColorStop(0, `${colors[side]}23`); fill.addColorStop(1, `${colors[side]}04`);
+          trace(sample, side, true);
+          ctx.lineTo(x(sample.at(-1)), baseline); ctx.lineTo(x(sample[0]), baseline); ctx.closePath();
+          ctx.fillStyle = fill; ctx.fill();
+          ctx.lineWidth = 1.45; ctx.globalAlpha = .72;
+          trace(sample, side, true); ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+        ctx.lineWidth = 2.1;
+        trace(observed, side, simulateHistory); ctx.stroke();
         const current = point || last;
         ctx.fillStyle = colors[side]; ctx.beginPath(); ctx.arc(x(current), y(current[side]), 3.6, 0, Math.PI * 2); ctx.fill();
       }
@@ -99,8 +157,8 @@
       if (!chart || !row) return;
       const canvas = chart.querySelector('canvas'), tooltip = chart.querySelector('.lr-chart-tooltip');
       for (const side of sides) chart.querySelector(`[data-chart-price="${side}"]`).textContent = fmt(row.quotes[side].ask_ppm);
-      const points = history.get(row.market_id);
-      chart.querySelector('[data-chart-note]').textContent = points.length < 2 ? 'Waiting for the next quote' : `${points.length} quote updates · ET`;
+      const points = chartPoints(row.market_id);
+      chart.querySelector('[data-chart-note]').textContent = simulateHistory && points.length ? 'Latest quotes · ET' : points.length < 2 ? 'Waiting for the next quote' : `${points.length} quote updates · ET`;
       const prev = chartState.get(canvas);
       if (!prev || prev.points.length !== points.length || prev.lastKey !== points.at(-1)?.key) {
         draw(canvas);
@@ -113,7 +171,8 @@
           const relativeX = event.clientX - canvas.getBoundingClientRect().left;
           const selected = data.points.reduce((best, item) => Math.abs(data.x(item) - relativeX) < Math.abs(data.x(best) - relativeX) ? item : best);
           draw(canvas, selected);
-          tooltip.textContent = `${clock(selected.time)} · YES ${selected.YES.toFixed(1)}% · NO ${selected.NO.toFixed(1)}%`;
+          const label = simulateHistory ? (selected.simulated ? 'Simulated · ' : 'Observed · ') : '';
+          tooltip.textContent = `${label}${clock(selected.time)} · YES ${selected.YES.toFixed(1)}% · NO ${selected.NO.toFixed(1)}%`;
           tooltip.hidden = false;
           tooltip.style.left = `${Math.max(0, Math.min(data.width - tooltip.offsetWidth - 5, data.x(selected) - 85))}px`;
         };
@@ -349,5 +408,5 @@
     return { record: (rows, now) => history.record(rows, now), renderBoard, decorateDetail, showReward, syncTicketSummary,
       syncDetail: (host, row) => syncChart(host?.querySelector('.lr-chart'), row) };
   }
-  return { create, createHistory, closingMarket, featuredRoutes, wrap, lockLabel, secondsLeft };
+  return { create, createHistory, sampleHistory, closingMarket, featuredRoutes, wrap, lockLabel, secondsLeft };
 });

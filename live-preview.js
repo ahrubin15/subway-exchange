@@ -3,6 +3,8 @@ window.SubwayLivePreview = {
   start() {
     const productionHost=location.hostname==='subwayexchange.com'||location.hostname==='www.subwayexchange.com';
     if (!productionHost && new URLSearchParams(location.search).get('practice') === '1') return false;
+    // The test account and its illustrative chart history are available only in local previews.
+    const localTest=['localhost','127.0.0.1'].includes(location.hostname)&&new URLSearchParams(location.search).get('test')==='1';
     const main = document.getElementById('main');
     const url = 'https://jxymdjkzbjntfbbyjdfa.supabase.co';
     const key = 'sb_publishable_DA9X9DoNOhoBYFMdVGh7JQ_Rzk_xRPI';
@@ -243,8 +245,6 @@ window.SubwayLivePreview = {
       const confirmation=confirmationReturn();
       main.innerHTML='<div class="notice" role="status">Restoring your session...</div>';
       try{
-        // Local test mode (no sign-in, pretend account) exists only on localhost. See local-test.js.
-        const localTest=['localhost','127.0.0.1'].includes(location.hostname)&&new URLSearchParams(location.search).get('test')==='1';
         if(localTest)document.querySelector('.demo-strip').textContent='LOCAL TEST ACCOUNT · LIVE MARKET QUOTES · SIMULATED ACCOUNT TOKENS';
         const {createClient}=await import(localTest?'./local-test.js':'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/+esm');
         authClient=createClient(url,key,{auth:{storageKey:authStorageKey,persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
@@ -723,7 +723,7 @@ window.SubwayLivePreview = {
       });
     }
     const classicBullet=(r,size='')=>`<span class="roundel ${size}" style="--bg:${routeColors[r]||'#3e526a'};--fg:${['N','Q','R','W'].includes(r)?'#17253a':'#fff'}">${safe(r)}</span>`;
-    const liveUI=document.body.classList.contains('sx-live-redesign')?window.SubwayMarketUI?.create({safe,fmt,badge:classicBullet,routeColors,time}):null;
+    const liveUI=document.body.classList.contains('sx-live-redesign')?window.SubwayMarketUI?.create({safe,fmt,badge:classicBullet,routeColors,time,simulateHistory:localTest}):null;
     function tokenMark(){return '<svg class="mini-token" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18.5" fill="#FFCB23"/><circle cx="20" cy="20" r="13.5" fill="none" stroke="#B78308" stroke-width="2"/></svg>';}
     const cash=n=>Number.isFinite(n)?`<span class="money-inline">${tokenMark()}<span>${(n/100).toLocaleString('en-US',{maximumFractionDigits:0})}</span></span>`:'\u2014';
     const lockText=r=>{const n=Math.max(0,Math.ceil((Date.parse(r.lock_at)-Date.now()-state.offset)/1000));return Math.floor(n/60)+':'+String(n%60).padStart(2,'0');};

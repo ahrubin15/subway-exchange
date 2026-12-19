@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { createHistory, closingMarket, featuredRoutes, wrap, lockLabel } = require('../live-market-ui');
+const { createHistory, sampleHistory, closingMarket, featuredRoutes, wrap, lockLabel } = require('../live-market-ui');
 
 const now = Date.parse('2026-12-19T15:00:00Z');
 function market(id, lockSeconds, yes = 620000, no = 420000, quoteVersion = 1) {
@@ -29,6 +29,31 @@ test('history ignores expired quotes and bounds retained samples', () => {
   assert.equal(history.get('a').at(-1).key, 'a-yes-3/a-no-3');
   history.record([], now + 240000 + 1800001);
   assert.deepEqual(history.get('a'), []);
+});
+
+test('demo history has stable market-specific moves and leaves observed quotes alone', () => {
+  const history = createHistory();
+  history.record([market('a', 240)], now);
+  const [firstQuote] = history.get('a');
+  const samples = sampleHistory('a', firstQuote);
+  assert.deepEqual(samples, sampleHistory('a', firstQuote));
+  assert.notDeepEqual(samples, sampleHistory('b', firstQuote));
+  assert.ok(samples.length >= 30);
+  for (const [index, point] of samples.entries()) {
+    assert.equal(point.simulated, true);
+    assert.ok(point.time < (samples[index + 1]?.time ?? now));
+    assert.ok(point.YES > 0 && point.YES < 100 && point.NO > 0 && point.NO < 100);
+  }
+  assert.ok(Math.max(...samples.map(point => point.YES)) - Math.min(...samples.map(point => point.YES)) > 5);
+  assert.deepEqual(history.get('a'), [{ key: 'a-yes-1/a-no-1', time: now, YES: 62, NO: 42 }]);
+});
+
+test('demo history stays inside the price bounds for a heavily favored outcome', () => {
+  const samples = sampleHistory('near-certain', { time: now, YES: 99.9, NO: .1 });
+  for (const point of samples) {
+    assert.ok(point.YES >= 90 && point.YES < 100);
+    assert.ok(point.NO > 0 && point.NO <= 10);
+  }
 });
 
 test('featured market is the next tradable one to close, excluding locked and unavailable markets', () => {
