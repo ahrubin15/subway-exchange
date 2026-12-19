@@ -48,9 +48,12 @@
     document.body.prepend(host);
     const state = trial.load(root.localStorage);
     let markets = generateMarkets();
+    const marketFromLocation = () => markets.find(market => root.location.hash === `#market/${market.id}`)?.id;
+    const initialMarket = marketFromLocation();
     const ui = { page: 'markets', line: 'ALL', category: 'All markets', search: '', sort: 'closing',
-      selected: markets[0].id, side: 'YES', stake: 25, mobileTicket: false, message: '', signup: false,
+      selected: initialMarket || markets[0].id, detail: !!initialMarket, side: root.history.state?.side || 'YES', stake: 25, message: '', signup: false,
       signupReason: 'join', toast: '' };
+    let boardScroll = 0;
     let toastTimeout;
     const save = () => trial.save(root.localStorage, state);
     const currentMarket = () => markets.find(market => market.id === ui.selected);
@@ -114,9 +117,9 @@
       </div>`;
     }
 
-    function prices(market, kind = '') {
+    function prices(market) {
       const closed = market.closesAt <= Date.now();
-      return `<div class="rd-card-prices ${kind}">${['YES', 'NO'].map(side => `
+      return `<div class="rd-card-prices">${['YES', 'NO'].map(side => `
         <button class="rd-side-button ${side.toLowerCase()}" data-market="${market.id}" data-pick="${side}" ${closed ? 'disabled' : ''} aria-label="${side === 'YES' ? 'Yes' : 'No'} ${market.prices[side]} percent, ${escape(market.station)}">
           <span>${side === 'YES' ? 'Yes' : 'No'}</span><strong>${market.prices[side]}%</strong>
         </button>`).join('')}</div>`;
@@ -128,7 +131,7 @@
         <div class="rd-feature-top">
           <div class="rd-feature-title">${badge(market.route, 'large')}<div>
             <div class="rd-market-meta">${escape(market.direction)} <span>·</span> ${market.type}</div>
-            <h2>${escape(market.question)}</h2>
+            <h1 id="rdMarketTitle" tabindex="-1">${escape(market.question)}</h1>
           </div></div>
           <div class="rd-feature-lock"><span>Closes in</span><strong data-countdown="${market.id}">${countdown(Math.ceil((market.closesAt - Date.now()) / 1000))}</strong></div>
         </div>
@@ -136,7 +139,6 @@
           <div><span class="rd-value-label">YES price</span><strong class="rd-feature-price">${market.prices.YES}%</strong><span class="rd-value-label">${delta > 0 ? '+' : ''}${delta} pts in sample</span></div>
           <div class="rd-feature-deadline"><span class="rd-value-label">Arrival deadline</span><strong>${clock(market.deadline)}</strong><span class="rd-value-label">Eastern time</span></div>
         </div>
-        ${prices(market, 'rd-feature-mobile-prices')}
         <div class="rd-chart-wrap"><canvas data-chart="${market.id}" aria-label="Simulated YES price history, current quote ${market.prices.YES} percent"></canvas><div class="rd-chart-tooltip" hidden></div></div>
         <div class="rd-chart-footer"><span><span class="rd-line-key" style="--route:${routes[market.route]}"></span> YES quote</span><span>Sample history</span></div>
       </section>`;
@@ -144,12 +146,12 @@
 
     function marketCard(market) {
       const timeLeft = Math.ceil((market.closesAt - Date.now()) / 1000);
-      return `<article class="rd-market-card ${market.id === ui.selected ? 'selected' : ''}">
-        <div class="rd-card-heading">${badge(market.route)}<button class="rd-card-title" data-market="${market.id}" ${market.id === ui.selected ? 'aria-current="true"' : ''}>${escape(market.station)}</button></div>
+      return `<article class="rd-market-card" data-market-card="${market.id}">
+        <div class="rd-card-heading">${badge(market.route)}<button class="rd-card-title" data-market="${market.id}">${escape(market.station)}</button></div>
         <div class="rd-card-meta">${escape(market.direction)} · ${market.type}</div>
         <div class="rd-card-time"><span>Arrive by</span><strong>${clock(market.deadline)}</strong></div>
         ${prices(market)}
-        <div class="rd-card-footer"><span class="rd-clock" data-countdown="${market.id}">${timeLeft > 0 ? `Locks in ${countdown(timeLeft)}` : 'Closed'}</span>${market.id === ui.selected ? '<span class="rd-selected-label">Selected</span>' : ''}</div>
+        <div class="rd-card-footer"><span class="rd-clock" data-countdown="${market.id}">${timeLeft > 0 ? `Locks in ${countdown(timeLeft)}` : 'Closed'}</span></div>
       </article>`;
     }
 
@@ -169,28 +171,25 @@
       return `<div class="rd-board-heading"><div><h1>Subway markets</h1><p>Practice markets · Virtual Tokens</p></div>
         <a class="rd-live-link" href="?live=1">Live market preview</a></div>
         ${routeStrip()}
-        ${feature(currentMarket())}
-        <section class="rd-market-list" aria-label="Market directory"><div class="rd-list-heading"><h2>All markets <span>${countLabel(shown.length)}</span></h2><button class="rd-text-button rd-refresh" data-action="refresh">Refresh</button></div>
+        <section class="rd-market-list" aria-label="Market directory">
           <div class="rd-board-tools"><div class="rd-category-tabs" aria-label="Market types">
             ${['All markets', 'Next train', 'Upcoming train'].map(category => `<button data-category="${category}" class="${ui.category === category ? 'active' : ''}" aria-pressed="${ui.category === category}">${category}</button>`).join('')}
-          </div><label class="rd-sort-label"><span>Sort by</span><select id="rdSort" aria-label="Sort markets"><option value="closing" ${ui.sort === 'closing' ? 'selected' : ''}>Closing soon</option><option value="probability" ${ui.sort === 'probability' ? 'selected' : ''}>Highest YES price</option><option value="station" ${ui.sort === 'station' ? 'selected' : ''}>Station name</option></select></label></div>
+          </div><div class="rd-board-actions"><span class="rd-market-count" aria-live="polite">${countLabel(shown.length)}</span><label class="rd-sort-label"><select id="rdSort" aria-label="Sort markets"><option value="closing" ${ui.sort === 'closing' ? 'selected' : ''}>Closing soon</option><option value="probability" ${ui.sort === 'probability' ? 'selected' : ''}>Highest YES price</option><option value="station" ${ui.sort === 'station' ? 'selected' : ''}>Station name</option></select></label><button class="rd-text-button rd-refresh" data-action="refresh">Refresh</button></div></div>
           <div class="rd-market-grid" id="rdMarketGrid">${shown.length ? shown.map(marketCard).join('') : '<div class="rd-empty"><h3>No markets found</h3><p>Try a different station or line.</p><button class="rd-button rd-secondary" data-action="clear">Clear filters</button></div>'}</div>
         </section>`;
     }
 
     function ticketPanel() {
       const market = currentMarket();
-      if (ui.page !== 'markets' || !market) return '';
+      if (ui.page !== 'markets' || !ui.detail || !market) return '';
       const stake = Number(ui.stake);
       const price = market.prices[ui.side];
       const error = trial.validate(state, market, ui.side, stake, Date.now());
       const limited = !state.account && remaining() === 0;
       const payout = Number.isFinite(stake) && stake > 0 ? Math.round(stake * 10000 / price) / 100 : 0;
-      const isMobileDialog = ui.mobileTicket && root.matchMedia('(max-width: 730px)').matches;
-      return `<aside class="rd-ticket ${ui.mobileTicket ? 'mobile-open' : ''}" aria-label="Prediction ticket" ${isMobileDialog ? 'role="dialog" aria-modal="true"' : ''}>
-        <div class="rd-ticket-head"><h2>Make a prediction</h2><button class="rd-icon-button rd-mobile-close" data-action="close-ticket" aria-label="Close ticket">×</button></div>
+      return `<aside class="rd-ticket" aria-label="Prediction ticket">
+        <div class="rd-ticket-head"><h2>Make a prediction</h2></div>
         <div class="rd-ticket-route">${badge(market.route)}<div><strong>${escape(market.station)}</strong><span>${escape(market.direction)} · Arrive by ${clock(market.deadline)}</span></div></div>
-        <div class="rd-ticket-mobile-quote"><span>YES price</span><strong>${market.prices.YES}%</strong><span>Closes in <b data-countdown="${market.id}">${countdown(Math.ceil((market.closesAt - Date.now()) / 1000))}</b></span></div>
         <div class="rd-choice" aria-label="Your prediction">${['YES', 'NO'].map(side => `<button class="${ui.side === side ? 'selected ' + side.toLowerCase() : ''}" data-side="${side}" aria-pressed="${ui.side === side}">${side === 'YES' ? 'Yes' : 'No'} <strong>${market.prices[side]}%</strong></button>`).join('')}</div>
         <label class="rd-input-label" for="rdStake">Amount <span>Available ${number(trial.balance(state))} T</span></label>
         <div class="rd-stake-field"><input id="rdStake" type="number" min="10" max="${state.account ? 250 : 100}" step="1" value="${escape(ui.stake)}" aria-label="Tokens to risk"><span>Tokens</span></div>
@@ -237,9 +236,11 @@
       const previousName = host.querySelector('#rdName')?.value;
       const preserveStakeFocus = document.activeElement?.id === 'rdStake';
       const marketPage = ui.page === 'markets';
+      const detail = marketPage && ui.detail;
       host.innerHTML = `${header()}<div class="rd-container">
         ${trialBanner()}
-        <div class="rd-layout ${marketPage ? '' : 'single'}"><main class="rd-main" id="rdMain">${marketPage ? marketBoard() : ui.page === 'portfolio' ? portfolio() : social()}</main>${ticketPanel()}</div>
+        ${detail ? '<button class="rd-detail-back" data-action="back-markets">← All markets</button>' : ''}
+        <div class="rd-layout ${detail ? 'detail' : marketPage ? 'market-board' : 'single'}"><main class="rd-main" id="rdMain">${detail ? feature(currentMarket()) : marketPage ? marketBoard() : ui.page === 'portfolio' ? portfolio() : social()}</main>${ticketPanel()}</div>
         <footer class="rd-footer"><span>Practice preview · Sample markets and prices · Virtual Tokens</span><a href="./privacy.html">Privacy</a><a href="./terms.html">Terms</a>${state.tickets.length || state.account ? '<button data-action="reset" class="rd-text-button">Restart preview</button>' : ''}</footer>
       </div><nav class="rd-mobile-nav" aria-label="Mobile navigation">${navButton('markets', 'Markets')}${navButton('portfolio', 'Portfolio')}${navButton('crews', 'Crews')}${navButton('ranks', 'Rankings')}</nav>
       <div id="rdToast" role="status" class="rd-toast" ${ui.toast ? '' : 'hidden'}>${escape(ui.toast)}</div>${signupDialog()}`;
@@ -323,44 +324,76 @@
 
     function openSignup(reason = 'join') { ui.signup = true; ui.signupReason = reason; render(); }
     function closeSignup() { ui.signup = false; render(); host.querySelector('[data-action="signup"]')?.focus(); }
-    function closeTicket() { ui.mobileTicket = false; render(); host.querySelector(`.rd-market-card [data-market="${ui.selected}"][data-pick="${ui.side}"]`)?.focus({ preventScroll: true }); }
+    function writeLocation(id, side, replace = false) {
+      const url = new URL(root.location.href);
+      url.hash = id ? `market/${id}` : '';
+      const entry = id ? { fromBoard: true, side } : null;
+      root.history[replace ? 'replaceState' : 'pushState'](entry, '', url);
+    }
+    function showBoard(restoreScroll = false) {
+      ui.page = 'markets'; ui.detail = false; ui.message = ''; render();
+      if (restoreScroll) host.querySelector(`.rd-card-title[data-market="${ui.selected}"]`)?.focus({ preventScroll: true });
+      root.scrollTo(0, restoreScroll ? boardScroll : 0);
+    }
+    function backToMarkets() {
+      if (root.history.state?.fromBoard) root.history.back();
+      else { writeLocation(null, null, true); showBoard(true); }
+    }
+    function navigate(page) {
+      if (page === 'markets' && ui.detail) { backToMarkets(); return; }
+      if (ui.detail) writeLocation(null, null, true);
+      ui.page = page; ui.detail = false; ui.message = ''; render();
+      root.scrollTo(0, 0);
+    }
     function chooseMarket(id, side) {
-      ui.selected = id; ui.side = side || 'YES'; ui.message = ''; ui.mobileTicket = true; render();
-      if (root.matchMedia('(max-width: 730px)').matches) host.querySelector('.rd-mobile-close')?.focus({ preventScroll: true });
-      else if (!side) host.querySelector('.rd-feature')?.scrollIntoView({ block: 'start', behavior: 'instant' });
-      else host.querySelector('.rd-ticket [data-side="' + ui.side + '"]')?.focus({ preventScroll: true });
+      boardScroll = root.scrollY;
+      ui.selected = id; ui.side = side || 'YES'; ui.message = ''; ui.detail = true;
+      writeLocation(id, ui.side); render(); root.scrollTo(0, 0);
+      if (side && root.matchMedia('(max-width: 730px)').matches) {
+        host.querySelector('.rd-ticket')?.scrollIntoView({ block: 'start' });
+        host.querySelector(`.rd-ticket [data-side="${ui.side}"]`)?.focus({ preventScroll: true });
+      } else host.querySelector('#rdMarketTitle')?.focus({ preventScroll: true });
     }
-    function selectFilter() {
-      const matching = filteredMarkets();
-      if (matching.length && !matching.some(market => market.id === ui.selected)) ui.selected = matching[0].id;
-      ui.mobileTicket = false; render();
-    }
+
+    root.history.scrollRestoration = 'manual';
+    root.addEventListener('popstate', () => {
+      const id = marketFromLocation();
+      if (!id) { showBoard(true); return; }
+      ui.page = 'markets'; ui.detail = true; ui.selected = id;
+      ui.side = root.history.state?.side || 'YES'; ui.message = ''; render(); root.scrollTo(0, 0);
+    });
 
     host.addEventListener('click', event => {
       const element = event.target.closest('button');
-      if (!element || element.disabled) return;
+      if (!element) {
+        const card = event.target.closest('[data-market-card]');
+        if (card) chooseMarket(card.dataset.marketCard);
+        return;
+      }
+      if (element.disabled) return;
       const { page, line, category, market, pick, side, stake, action } = element.dataset;
-      if (page) { ui.page = page; ui.mobileTicket = false; render(); return; }
-      if (line) { ui.line = line; ui.page = 'markets'; selectFilter(); return; }
-      if (category) { ui.category = category; selectFilter(); return; }
+      if (page) { navigate(page); return; }
+      if (line) { ui.line = line; render(); return; }
+      if (category) { ui.category = category; render(); return; }
       if (market) { chooseMarket(market, pick); return; }
       if (side) { ui.side = side; ui.message = ''; render(); return; }
       if (stake) { ui.stake = Number(stake); ui.message = ''; render(); return; }
       if (action === 'signup') { openSignup(!state.account && remaining() === 0 ? 'limit' : 'join'); return; }
       if (action === 'dismiss-signup') { closeSignup(); return; }
-      if (action === 'profile') { ui.page = 'portfolio'; render(); return; }
-      if (action === 'close-ticket') { closeTicket(); return; }
+      if (action === 'profile') { navigate('portfolio'); return; }
+      if (action === 'back-markets') { backToMarkets(); return; }
       if (action === 'clear') { ui.line = 'ALL'; ui.category = 'All markets'; ui.search = ''; render(); return; }
       if (action === 'refresh') { markets = generateMarkets(); render(); showToast('Sample markets refreshed.'); return; }
       if (action === 'reset') {
         if (!root.confirm('Restart the preview with a fresh guest pass?')) return;
         Object.assign(state, trial.create()); save(); ui.page = 'markets'; ui.selected = markets[0].id;
-        ui.line = 'ALL'; ui.category = 'All markets'; ui.search = ''; ui.mobileTicket = false; ui.message = ''; render(); return;
+        ui.line = 'ALL'; ui.category = 'All markets'; ui.search = ''; ui.detail = false; ui.message = '';
+        writeLocation(null, null, true); showBoard(); return;
       }
       if (action === 'place') {
         const result = trial.place(state, currentMarket(), ui.side, Number(ui.stake));
         if (!result.ok) { ui.message = result.error; render(); return; }
-        save(); ui.message = ''; ui.mobileTicket = false;
+        save(); ui.message = '';
         if (!state.account && remaining() === 0) openSignup('limit');
         else render();
         showToast(`${result.ticket.side} prediction placed · ${number(result.ticket.stake)} Tokens.`);
@@ -368,7 +401,12 @@
     });
 
     host.addEventListener('input', event => {
-      if (event.target.id === 'rdSearch') { ui.search = event.target.value; ui.page = 'markets'; ui.mobileTicket = false; render(true); }
+      if (event.target.id === 'rdSearch') {
+        const fromOtherPage = ui.detail || ui.page !== 'markets';
+        if (ui.detail) writeLocation(null, null, true);
+        ui.search = event.target.value; ui.page = 'markets'; ui.detail = false; render(true);
+        if (fromOtherPage) root.scrollTo(0, 0);
+      }
       if (event.target.id !== 'rdStake') return;
       ui.stake = event.target.value;
       const value = Number(ui.stake), price = currentMarket().prices[ui.side];
@@ -390,13 +428,6 @@
       if (event.target.id === 'rdCrewForm') {
         event.preventDefault(); state.crew = host.querySelector('#rdCrewName').value.trim(); save(); render();
       }
-    });
-    document.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && !ui.signup && ui.mobileTicket) closeTicket();
-      if (event.key !== 'Tab' || ui.signup || !ui.mobileTicket || !root.matchMedia('(max-width: 730px)').matches) return;
-      const controls = [...host.querySelectorAll('.rd-ticket button:not(:disabled), .rd-ticket input, .rd-ticket summary')];
-      if (event.shiftKey && document.activeElement === controls[0]) { event.preventDefault(); controls.at(-1)?.focus(); }
-      else if (!event.shiftKey && document.activeElement === controls.at(-1)) { event.preventDefault(); controls[0]?.focus(); }
     });
     root.addEventListener('resize', drawCharts);
     trial.settle(state); save(); render(); setInterval(tick, 1000);
