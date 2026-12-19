@@ -22,6 +22,7 @@
   const number = value => Number(value).toLocaleString('en-US', { maximumFractionDigits: 2 });
   const clock = value => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(value);
   const badge = (route, extra = '') => `<span class="rd-route ${extra}" style="--route:${routes[route]}">${escape(route)}</span>`;
+  const coin = (extra = '') => `<span class="rd-coin ${extra}" aria-hidden="true"><span>N</span><b>Y</b><span>C</span></span>`;
   const tokens = value => `${number(value)} <span class="rd-unit">T</span>`;
   const countdown = seconds => `${Math.floor(Math.max(0, seconds) / 60)}:${String(Math.max(0, seconds) % 60).padStart(2, '0')}`;
   const countLabel = count => `${count} ${count === 1 ? 'market' : 'markets'}`;
@@ -45,6 +46,10 @@
     const originalLogo = document.querySelector('.approved-logo')?.getAttribute('src') || '';
     const host = document.createElement('div');
     host.id = 'rdApp';
+    const view = document.createElement('div');
+    const effects = document.createElement('div');
+    effects.className = 'rd-effects';
+    host.append(view, effects);
     document.body.prepend(host);
     const state = trial.load(root.localStorage);
     let markets = generateMarkets();
@@ -52,8 +57,9 @@
     const initialMarket = marketFromLocation();
     const ui = { page: 'markets', line: 'ALL', category: 'All markets', search: '', sort: 'closing',
       selected: initialMarket || markets[0].id, detail: !!initialMarket, side: root.history.state?.side || 'YES', stake: 25, message: '', signup: false,
-      signupReason: 'join', toast: '' };
+      signupReason: 'join', toast: '', punching: false };
     let boardScroll = 0;
+    let previousView = '';
     let toastTimeout;
     const save = () => trial.save(root.localStorage, state);
     const currentMarket = () => markets.find(market => market.id === ui.selected);
@@ -91,7 +97,7 @@
             <input id="rdSearch" type="search" placeholder="Search stations or trains" value="${escape(ui.search)}" aria-label="Search markets">
           </label>
           <div class="rd-header-actions">
-            <span class="rd-header-balance" aria-label="${number(trial.balance(state))} available Tokens">${tokens(trial.balance(state))}</span>
+            <span class="rd-header-balance" aria-label="${number(trial.balance(state))} available Tokens">${coin()}<span>${tokens(trial.balance(state))}</span></span>
             <button class="rd-button rd-header-cta" data-action="${state.account ? 'profile' : 'signup'}">${state.account ? escape(state.account.name) : 'Sign up'}</button>
           </div>
         </div>
@@ -101,7 +107,7 @@
     function trialBanner() {
       if (state.account) return '';
       return `<section class="rd-trial-banner" aria-label="Guest trial">
-        <div class="rd-trial-main"><span class="rd-ticket-stub" aria-hidden="true">T</span>
+        <div class="rd-trial-main">${coin()}
           <div><strong>${remaining() ? 'Your guest pass' : 'Your guest pass is complete'}</strong>
           <span>${remaining() ? `${remaining()} of ${trial.TRIAL_LIMIT} free predictions left` : 'Sign up to continue playing'}</span></div>
         </div>
@@ -127,7 +133,7 @@
 
     function feature(market) {
       const delta = market.prices.YES - market.history[0];
-      return `<section class="rd-feature" aria-label="Selected market">
+      return `<section class="rd-feature" style="--route:${routes[market.route]}" aria-label="Selected market">
         <div class="rd-feature-top">
           <div class="rd-feature-title">${badge(market.route, 'large')}<div>
             <div class="rd-market-meta">${escape(market.direction)} <span>·</span> ${market.type}</div>
@@ -144,14 +150,34 @@
       </section>`;
     }
 
+    function closingMarket() {
+      if (ui.line !== 'ALL' || ui.category !== 'All markets' || ui.search.trim()) return null;
+      return markets.filter(market => market.closesAt > Date.now()).sort((a, b) => a.closesAt - b.closesAt)[0];
+    }
+
+    function spotlight(market) {
+      if (!market) return '';
+      return `<section class="rd-spotlight" style="--route:${routes[market.route]}" data-spotlight="${market.id}" data-market-card="${market.id}" aria-label="Closing soon">
+        <div class="rd-spotlight-copy">
+          <div class="rd-spotlight-meta"><span class="rd-closing-label"><i></i>Closing soon</span><strong data-countdown="${market.id}">${countdown(Math.ceil((market.closesAt - Date.now()) / 1000))}</strong></div>
+          <div class="rd-spotlight-title">${badge(market.route, 'large')}<div><p>${escape(market.direction)} · ${market.type}</p><button data-market="${market.id}">${escape(market.question)}</button></div></div>
+          <div class="rd-spotlight-quote"><strong>${market.prices.YES}%</strong><span>YES price</span><span class="rd-spotlight-arrival">Arrive by ${clock(market.deadline)}</span></div>
+          ${prices(market)}
+        </div>
+        <div class="rd-spotlight-chart"><div class="rd-chart-header"><span>Price history</span><button class="rd-text-button" data-market="${market.id}">View market <span aria-hidden="true">↗</span></button></div>
+          <div class="rd-chart-wrap"><canvas data-chart="${market.id}" aria-label="Simulated YES price history, current quote ${market.prices.YES} percent"></canvas><div class="rd-chart-tooltip" hidden></div></div>
+          <div class="rd-chart-footer"><span><span class="rd-line-key" style="--route:${routes[market.route]}"></span>YES quote</span><span>Sample history</span></div></div>
+      </section>`;
+    }
+
     function marketCard(market) {
       const timeLeft = Math.ceil((market.closesAt - Date.now()) / 1000);
-      return `<article class="rd-market-card" data-market-card="${market.id}">
+      return `<article class="rd-market-card" style="--route:${routes[market.route]}" data-market-card="${market.id}">
         <div class="rd-card-heading">${badge(market.route)}<button class="rd-card-title" data-market="${market.id}">${escape(market.station)}</button></div>
         <div class="rd-card-meta">${escape(market.direction)} · ${market.type}</div>
         <div class="rd-card-time"><span>Arrive by</span><strong>${clock(market.deadline)}</strong></div>
         ${prices(market)}
-        <div class="rd-card-footer"><span class="rd-clock" data-countdown="${market.id}">${timeLeft > 0 ? `Locks in ${countdown(timeLeft)}` : 'Closed'}</span></div>
+        <div class="rd-card-footer"><span class="rd-clock" data-countdown="${market.id}">${timeLeft > 0 ? `Locks in ${countdown(timeLeft)}` : 'Closed'}</span><span class="rd-card-arrow" aria-hidden="true">↗</span></div>
       </article>`;
     }
 
@@ -170,6 +196,7 @@
       const shown = filteredMarkets();
       return `<div class="rd-board-heading"><div><h1>Subway markets</h1><p>Practice markets · Virtual Tokens</p></div>
         <a class="rd-live-link" href="?live=1">Live market preview</a></div>
+        ${spotlight(closingMarket())}
         ${routeStrip()}
         <section class="rd-market-list" aria-label="Market directory">
           <div class="rd-board-tools"><div class="rd-category-tabs" aria-label="Market types">
@@ -190,13 +217,13 @@
       return `<aside class="rd-ticket" aria-label="Prediction ticket">
         <div class="rd-ticket-head"><h2>Make a prediction</h2></div>
         <div class="rd-ticket-route">${badge(market.route)}<div><strong>${escape(market.station)}</strong><span>${escape(market.direction)} · Arrive by ${clock(market.deadline)}</span></div></div>
-        <div class="rd-choice" aria-label="Your prediction">${['YES', 'NO'].map(side => `<button class="${ui.side === side ? 'selected ' + side.toLowerCase() : ''}" data-side="${side}" aria-pressed="${ui.side === side}">${side === 'YES' ? 'Yes' : 'No'} <strong>${market.prices[side]}%</strong></button>`).join('')}</div>
+        <div class="rd-choice" aria-label="Your prediction">${['YES', 'NO'].map(side => `<button class="${side.toLowerCase()} ${ui.side === side ? 'selected' : ''}" data-side="${side}" aria-pressed="${ui.side === side}">${side === 'YES' ? 'Yes' : 'No'} <strong>${market.prices[side]}%</strong></button>`).join('')}</div>
         <label class="rd-input-label" for="rdStake">Amount <span>Available ${number(trial.balance(state))} T</span></label>
         <div class="rd-stake-field"><input id="rdStake" type="number" min="10" max="${state.account ? 250 : 100}" step="1" value="${escape(ui.stake)}" aria-label="Tokens to risk"><span>Tokens</span></div>
         <div class="rd-stake-pills">${[10, 25, 50, 100].map(value => `<button data-stake="${value}" class="${stake === value ? 'active' : ''}">${value}</button>`).join('')}</div>
         <div class="rd-payout"><div><span>Potential return</span><strong id="rdReturn">${tokens(payout)}</strong></div><div><span>Potential profit</span><strong class="rd-positive" id="rdProfit">${payout ? '+' + number(payout - stake) + ' T' : '—'}</strong></div></div>
         <p class="rd-error" id="rdTicketError" role="status">${escape(ui.message)}</p>
-        <button class="rd-button rd-primary rd-place" data-action="${limited ? 'signup' : 'place'}" ${!limited && error ? 'disabled' : ''}>${limited ? `Sign up · +${number(trial.WELCOME_TOKENS)} T` : 'Place prediction'}</button>
+        <button class="rd-button rd-primary rd-place" data-action="${limited ? 'signup' : 'place'}" ${ui.punching || (!limited && error) ? 'disabled' : ''}>${limited ? `Sign up · +${number(trial.WELCOME_TOKENS)} T` : 'Punch ticket'}</button>
         <p class="rd-ticket-footer">${state.account ? 'Virtual Tokens · preview account' : `${remaining()} of ${trial.TRIAL_LIMIT} practice predictions left`}</p>
         <details class="rd-rules"><summary>How it settles</summary><p>YES if this train arrives by the deadline. NO if it arrives late. Unverifiable outcomes are refunded. Preview tickets settle using sample outcomes.</p></details>
       </aside>`;
@@ -225,7 +252,7 @@
         <button class="rd-icon-button rd-dialog-close" data-action="dismiss-signup" aria-label="Close signup">×</button>
         <h2 id="rdSignupTitle">${ui.signupReason === 'limit' ? 'Your two free picks are in.' : 'Create your account'}</h2>
         <p>${ui.signupReason === 'limit' ? 'Keep playing with a free account and a fresh balance.' : 'Get your own balance and keep track of your predictions.'}</p>
-        <div class="rd-bonus"><span>Welcome balance</span><strong>${number(trial.WELCOME_TOKENS)} T</strong></div>
+        <div class="rd-bonus"><span>Welcome balance</span><strong>${coin()} ${number(trial.WELCOME_TOKENS)} T</strong></div>
         <form id="rdSignupForm"><label class="rd-input-label" for="rdName">Display name</label><input id="rdName" maxlength="32" placeholder="Your rider name" required><button class="rd-button rd-primary">Create preview account</button></form>
         <p class="rd-dialog-note">The preview account and practice tickets are saved locally in this browser.</p>
         <div class="rd-dialog-actions"><button data-action="dismiss-signup">Keep browsing</button><a href="https://subwayexchange.com/">Live beta sign-in</a></div>
@@ -234,20 +261,26 @@
 
     function render(keepSearchFocus = false) {
       const previousName = host.querySelector('#rdName')?.value;
+      const searchFocused = document.activeElement?.id === 'rdSearch';
+      const searchSelection = searchFocused ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
       const preserveStakeFocus = document.activeElement?.id === 'rdStake';
       const marketPage = ui.page === 'markets';
       const detail = marketPage && ui.detail;
-      host.innerHTML = `${header()}<div class="rd-container">
+      const viewKey = `${ui.page}/${detail ? ui.selected : ''}`;
+      const entered = viewKey !== previousView;
+      previousView = viewKey;
+      view.innerHTML = `${header()}<div class="rd-container">
         ${trialBanner()}
         ${detail ? '<button class="rd-detail-back" data-action="back-markets">← All markets</button>' : ''}
-        <div class="rd-layout ${detail ? 'detail' : marketPage ? 'market-board' : 'single'}"><main class="rd-main" id="rdMain">${detail ? feature(currentMarket()) : marketPage ? marketBoard() : ui.page === 'portfolio' ? portfolio() : social()}</main>${ticketPanel()}</div>
+        <div class="rd-layout ${entered ? 'rd-enter' : ''} ${detail ? 'detail' : marketPage ? 'market-board' : 'single'}"><main class="rd-main" id="rdMain">${detail ? feature(currentMarket()) : marketPage ? marketBoard() : ui.page === 'portfolio' ? portfolio() : social()}</main>${ticketPanel()}</div>
         <footer class="rd-footer"><span>Practice preview · Sample markets and prices · Virtual Tokens</span><a href="./privacy.html">Privacy</a><a href="./terms.html">Terms</a>${state.tickets.length || state.account ? '<button data-action="reset" class="rd-text-button">Restart preview</button>' : ''}</footer>
       </div><nav class="rd-mobile-nav" aria-label="Mobile navigation">${navButton('markets', 'Markets')}${navButton('portfolio', 'Portfolio')}${navButton('crews', 'Crews')}${navButton('ranks', 'Rankings')}</nav>
       <div id="rdToast" role="status" class="rd-toast" ${ui.toast ? '' : 'hidden'}>${escape(ui.toast)}</div>${signupDialog()}`;
       drawCharts();
-      if (keepSearchFocus) {
+      if (keepSearchFocus || searchFocused) {
         const field = host.querySelector('#rdSearch');
-        field?.focus(); field?.setSelectionRange(ui.search.length, ui.search.length);
+        field?.focus({ preventScroll: true });
+        field?.setSelectionRange(...(searchSelection || [ui.search.length, ui.search.length]));
       }
       else if (preserveStakeFocus && !ui.signup) host.querySelector('#rdStake')?.focus({ preventScroll: true });
       if (ui.signup) {
@@ -274,34 +307,53 @@
           const left = 5, right = 43, top = 12, bottom = 28;
           const y = value => top + (height - top - bottom) * (max - value) / (max - min);
           const x = index => left + (width - left - right) * index / (market.history.length - 1);
-          ctx.font = '11px Instrument Sans, Arial, sans-serif';
-          ctx.textBaseline = 'middle'; ctx.strokeStyle = '#e7e9ec'; ctx.fillStyle = '#68727d'; ctx.lineWidth = 1;
-          for (let value = min; value <= max; value += 10) {
-            ctx.beginPath(); ctx.moveTo(left, y(value)); ctx.lineTo(width - right, y(value)); ctx.stroke();
-            ctx.fillText(`${value}%`, width - right + 8, y(value));
+          const color = { '1': '#f36c66', '2': '#f36c66', '3': '#f36c66', '4': '#4dd39a', '6': '#4dd39a', '7': '#d17aba' }[market.route];
+          const last = market.history.length - 1;
+          function trace() {
+            ctx.beginPath();
+            market.history.forEach((value, index) => {
+              if (index === 0) ctx.moveTo(x(index), y(value));
+              else ctx.lineTo(x(index), y(value));
+            });
           }
-          ctx.textBaseline = 'alphabetic';
-          ctx.fillText('8m ago', left, height - 4); ctx.textAlign = 'center';
-          ctx.fillText('4m ago', x(Math.floor(market.history.length / 2)), height - 4); ctx.textAlign = 'right';
-          ctx.fillText('Now', width - right, height - 4);
-          ctx.beginPath();
-          market.history.forEach((value, index) => {
-            if (index === 0) ctx.moveTo(x(index), y(value));
-            else ctx.lineTo(x(index), y(value));
-          });
-          ctx.strokeStyle = routes[market.route]; ctx.lineWidth = 2.25; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
-          ctx.beginPath(); ctx.arc(x(market.history.length - 1), y(market.prices.YES), 3.5, 0, Math.PI * 2); ctx.fillStyle = routes[market.route]; ctx.fill();
+          function paint(point = null) {
+            ctx.clearRect(0, 0, width, height);
+            ctx.font = '11px Instrument Sans, Arial, sans-serif';
+            ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.strokeStyle = '#ffffff13'; ctx.fillStyle = '#9b9fa7'; ctx.lineWidth = 1;
+            for (let value = min; value <= max; value += 10) {
+              ctx.beginPath(); ctx.moveTo(left, y(value)); ctx.lineTo(width - right, y(value)); ctx.stroke();
+              ctx.fillText(`${value}%`, width - right + 8, y(value));
+            }
+            ctx.textBaseline = 'alphabetic';
+            ctx.fillText('8m ago', left, height - 4); ctx.textAlign = 'center';
+            ctx.fillText('4m ago', x(Math.floor(last / 2)), height - 4); ctx.textAlign = 'right';
+            ctx.fillText('Now', width - right, height - 4);
+            const fill = ctx.createLinearGradient(0, top, 0, height - bottom);
+            fill.addColorStop(0, color + '33'); fill.addColorStop(1, color + '00');
+            trace(); ctx.lineTo(x(last), height - bottom); ctx.lineTo(left, height - bottom); ctx.closePath();
+            ctx.fillStyle = fill; ctx.fill();
+            trace(); ctx.strokeStyle = color; ctx.lineWidth = 2.3; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
+            const index = point === null ? last : point;
+            if (point !== null) {
+              ctx.beginPath(); ctx.setLineDash([4, 4]); ctx.moveTo(x(index), top); ctx.lineTo(x(index), height - bottom);
+              ctx.strokeStyle = '#ffffff45'; ctx.lineWidth = 1; ctx.stroke(); ctx.setLineDash([]);
+            }
+            ctx.beginPath(); ctx.arc(x(index), y(market.history[index]), 4, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill();
+            ctx.strokeStyle = '#181b20'; ctx.lineWidth = 1.5; ctx.stroke();
+          }
+          paint();
           const tooltip = canvas.parentElement.querySelector('.rd-chart-tooltip');
           canvas.onpointermove = event => {
             const relativeX = event.clientX - canvas.getBoundingClientRect().left;
             const point = Math.max(0, Math.min(market.history.length - 1, Math.round((relativeX - left) / (width - left - right) * (market.history.length - 1))));
+            paint(point);
             const minutes = Math.round(8 * (1 - point / (market.history.length - 1)));
             tooltip.textContent = `${market.history[point]}% · ${minutes ? `${minutes}m ago` : 'Now'}`;
             tooltip.style.left = `${Math.max(0, Math.min(width - 100, x(point) - 38))}px`;
             tooltip.style.top = `${Math.max(0, y(market.history[point]) - 32)}px`;
             tooltip.hidden = false;
           };
-          canvas.onpointerleave = () => { tooltip.hidden = true; };
+          canvas.onpointerleave = () => { tooltip.hidden = true; paint(); };
         });
       });
     }
@@ -310,16 +362,63 @@
       const completed = trial.settle(state);
       if (completed.length) {
         save(); render(); showToast(completed.length === 1 ? `Prediction ${completed[0].status === 'void' ? 'refunded' : completed[0].status}.` : `${completed.length} predictions settled.`);
+        const payout = completed.filter(ticket => ticket.mode === (state.account ? 'account' : 'guest')).reduce((total, ticket) => total + ticket.payout, 0);
+        if (payout > 0) showCoin(payout, 'Tokens returned');
       }
+      const featured = host.querySelector('[data-spotlight]');
+      if (featured && featured.dataset.spotlight !== closingMarket()?.id) render();
       for (const element of host.querySelectorAll('[data-countdown]')) {
         const market = markets.find(item => item.id === element.dataset.countdown);
         if (!market) continue;
         const seconds = Math.ceil((market.closesAt - Date.now()) / 1000);
         element.textContent = seconds <= 0 ? 'Closed' : (element.classList.contains('rd-clock') ? 'Locks in ' : '') + countdown(seconds);
-        if (seconds <= 0) element.closest('.rd-market-card, .rd-feature')?.querySelectorAll('[data-pick]').forEach(button => button.disabled = true);
+        if (seconds <= 0) element.closest('[data-market-card], .rd-feature')?.querySelectorAll('[data-pick]').forEach(button => button.disabled = true);
       }
       const place = host.querySelector('[data-action="place"]');
-      if (place) place.disabled = !!trial.validate(state, currentMarket(), ui.side, Number(ui.stake), Date.now());
+      if (place) place.disabled = ui.punching || !!trial.validate(state, currentMarket(), ui.side, Number(ui.stake), Date.now());
+    }
+
+    function showCoin(amount, label) {
+      effects.querySelector('.rd-coin-award')?.remove();
+      const award = document.createElement('div');
+      award.className = 'rd-coin-award'; award.setAttribute('role', 'status');
+      award.innerHTML = `${coin('award')}<div><strong>+${number(amount)} Tokens</strong><span>${escape(label)}</span></div>`;
+      effects.append(award);
+      setTimeout(() => award.remove(), 2000);
+    }
+
+    function punchTicket(ticket) {
+      ui.punching = true; render();
+      const finish = () => {
+        view.inert = false; ui.punching = false;
+        if (!state.account && remaining() === 0) openSignup('limit');
+        else { render(); host.querySelector('[data-action="place"]')?.focus({ preventScroll: true }); }
+        showToast(`Ticket punched · ${ticket.side} · ${number(ticket.stake)} Tokens.`);
+      };
+      if (root.matchMedia('(prefers-reduced-motion: reduce)').matches) { finish(); return; }
+      view.inert = true;
+      const confirmation = document.createElement('div');
+      confirmation.className = 'rd-punch-overlay'; confirmation.setAttribute('role', 'status');
+      confirmation.innerHTML = `<div class="rd-punch-scene"><div class="rd-punch-slip">${badge(ticket.route)}<div><strong>Ticket punched</strong><span>${ticket.side} · ${number(ticket.stake)} Tokens</span></div><span class="rd-punch-check" aria-hidden="true">✓</span></div><div class="rd-train-track" aria-hidden="true"><div class="rd-train"><i></i><i></i>${badge(ticket.route)}<i></i><i></i></div></div></div>`;
+      effects.append(confirmation);
+      setTimeout(() => { confirmation.remove(); finish(); }, 1450);
+    }
+
+    function updateTicket() {
+      const market = currentMarket(), amount = Number(ui.stake), price = market.prices[ui.side];
+      const payout = Number.isFinite(amount) && amount > 0 ? Math.round(amount * 10000 / price) / 100 : 0;
+      host.querySelectorAll('[data-side]').forEach(button => {
+        const selected = button.dataset.side === ui.side;
+        button.classList.toggle('selected', selected);
+        button.setAttribute('aria-pressed', String(selected));
+      });
+      host.querySelector('#rdReturn').innerHTML = tokens(payout);
+      host.querySelector('#rdProfit').textContent = payout ? '+' + number(payout - amount) + ' T' : '—';
+      const error = trial.validate(state, market, ui.side, amount, Date.now());
+      const button = host.querySelector('[data-action="place"]');
+      if (button) button.disabled = !!error;
+      host.querySelector('#rdTicketError').textContent = error;
+      host.querySelectorAll('[data-stake]').forEach(button => button.classList.toggle('active', Number(button.dataset.stake) === amount));
     }
 
     function openSignup(reason = 'join') { ui.signup = true; ui.signupReason = reason; render(); }
@@ -350,10 +449,23 @@
       ui.selected = id; ui.side = side || 'YES'; ui.message = ''; ui.detail = true;
       writeLocation(id, ui.side); render(); root.scrollTo(0, 0);
       if (side && root.matchMedia('(max-width: 730px)').matches) {
-        host.querySelector('.rd-ticket')?.scrollIntoView({ block: 'start' });
         host.querySelector(`.rd-ticket [data-side="${ui.side}"]`)?.focus({ preventScroll: true });
+        root.requestAnimationFrame(() => {
+          if (ui.detail && ui.selected === id) host.querySelector('.rd-ticket')?.scrollIntoView({
+            block: 'start', behavior: root.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+          });
+        });
       } else host.querySelector('#rdMarketTitle')?.focus({ preventScroll: true });
     }
+
+    host.addEventListener('pointermove', event => {
+      if (event.pointerType !== 'mouse') return;
+      const card = event.target.closest('[data-market-card]');
+      if (!card) return;
+      const rect = card.getBoundingClientRect();
+      card.style.setProperty('--pointer-x', `${event.clientX - rect.left}px`);
+      card.style.setProperty('--pointer-y', `${event.clientY - rect.top}px`);
+    });
 
     root.history.scrollRestoration = 'manual';
     root.addEventListener('popstate', () => {
@@ -364,6 +476,7 @@
     });
 
     host.addEventListener('click', event => {
+      if (ui.punching) return;
       const element = event.target.closest('button');
       if (!element) {
         const card = event.target.closest('[data-market-card]');
@@ -376,8 +489,8 @@
       if (line) { ui.line = line; render(); return; }
       if (category) { ui.category = category; render(); return; }
       if (market) { chooseMarket(market, pick); return; }
-      if (side) { ui.side = side; ui.message = ''; render(); return; }
-      if (stake) { ui.stake = Number(stake); ui.message = ''; render(); return; }
+      if (side) { ui.side = side; ui.message = ''; updateTicket(); return; }
+      if (stake) { ui.stake = Number(stake); ui.message = ''; host.querySelector('#rdStake').value = ui.stake; updateTicket(); return; }
       if (action === 'signup') { openSignup(!state.account && remaining() === 0 ? 'limit' : 'join'); return; }
       if (action === 'dismiss-signup') { closeSignup(); return; }
       if (action === 'profile') { navigate('portfolio'); return; }
@@ -393,10 +506,7 @@
       if (action === 'place') {
         const result = trial.place(state, currentMarket(), ui.side, Number(ui.stake));
         if (!result.ok) { ui.message = result.error; render(); return; }
-        save(); ui.message = '';
-        if (!state.account && remaining() === 0) openSignup('limit');
-        else render();
-        showToast(`${result.ticket.side} prediction placed · ${number(result.ticket.stake)} Tokens.`);
+        save(); ui.message = ''; punchTicket(result.ticket);
       }
     });
 
@@ -409,21 +519,14 @@
       }
       if (event.target.id !== 'rdStake') return;
       ui.stake = event.target.value;
-      const value = Number(ui.stake), price = currentMarket().prices[ui.side];
-      const payout = Number.isFinite(value) && value > 0 ? Math.round(value * 10000 / price) / 100 : 0;
-      host.querySelector('#rdReturn').innerHTML = tokens(payout);
-      host.querySelector('#rdProfit').textContent = payout ? '+' + number(payout - value) + ' T' : '—';
-      const error = trial.validate(state, currentMarket(), ui.side, value, Date.now());
-      const button = host.querySelector('[data-action="place"]');
-      if (button) button.disabled = !!error;
-      host.querySelector('#rdTicketError').textContent = error;
-      host.querySelectorAll('[data-stake]').forEach(button => button.classList.toggle('active', Number(button.dataset.stake) === value));
+      updateTicket();
     });
     host.addEventListener('change', event => { if (event.target.id === 'rdSort') { ui.sort = event.target.value; render(); } });
     host.addEventListener('submit', event => {
       if (event.target.id === 'rdSignupForm') {
-        event.preventDefault(); trial.register(state, host.querySelector('#rdName').value);
-        save(); ui.signup = false; render(); showToast(`${number(trial.WELCOME_TOKENS)} preview Tokens added.`);
+        event.preventDefault(); const registered = trial.register(state, host.querySelector('#rdName').value);
+        save(); ui.signup = false; render();
+        if (registered) showCoin(trial.WELCOME_TOKENS, 'Welcome balance');
       }
       if (event.target.id === 'rdCrewForm') {
         event.preventDefault(); state.crew = host.querySelector('#rdCrewName').value.trim(); save(); render();
