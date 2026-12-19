@@ -146,13 +146,22 @@
       });
     }
 
+    function marketTitle(button, row) {
+      const short = row.station && Number.isFinite(Date.parse(row.outcome_deadline)) ? row.station : row.question;
+      if (button.dataset.question !== row.question || button.dataset.station !== short) {
+        button.dataset.question = row.question; button.dataset.station = short;
+        button.setAttribute('aria-label', row.question);
+        button.innerHTML = `<span class="lr-question-long">${safe(row.question)}</span><span class="lr-question-short" aria-hidden="true">${safe(short)}</span>`;
+      }
+    }
+
     function syncHero(panel, row, now, canTrade, open) {
       let hero = panel.firstElementChild;
       if (hero?.dataset.market !== row.market_id) {
         panel.innerHTML = `<article class="lr-spotlight" data-market="${safe(row.market_id)}" style="--route:${routeColors[row.route] || '#657181'}"><div class="lr-spotlight-copy"><div class="lr-spotlight-status"><span class="lr-status"><i></i><span></span></span><strong data-hero-lock></strong></div><div class="lr-spotlight-title">${badge(row.route)}<div><p data-hero-meta></p><button class="lr-title" type="button"></button></div></div><div class="lr-spotlight-quote"><strong data-hero-price></strong><span>YES price</span><span class="lr-deadline" data-hero-deadline></span></div>${prices()}</div>${chartMarkup(row)}</article>`;
         hero = panel.firstElementChild; wireCard(hero, row.market_id, open);
       }
-      hero.querySelector('.lr-title').textContent = row.question;
+      marketTitle(hero.querySelector('.lr-title'), row);
       hero.querySelector('.lr-title').disabled = !canTrade(row);
       hero.querySelector('[data-hero-lock]').textContent = `Locks in ${lockLabel(row, now)}`;
       hero.querySelector('[data-hero-meta]').textContent = [row.direction, row.type].filter(Boolean).join(' · ');
@@ -187,20 +196,60 @@
       pause.textContent = view.paused ? 'Resume' : 'Pause'; pause.setAttribute('aria-label', view.paused ? 'Resume featured market rotation' : 'Pause featured market rotation');
     }
 
-    function slideCarousel(view, direction) {
+    function slideCarousel(view, direction, dragOffset = 0) {
       if (view.moving || view.pool.length < 2) return;
       const index = view.pool.findIndex(row => row.route === view.route);
       const nextRoute = view.pool[wrap(Math.max(0, index) + direction, view.pool.length)].route;
       view.nextAt = Date.now() + 9000;
-      const finish = () => { view.moving = false; view.route = nextRoute; syncCarousel(view); };
+      const finish = () => { view.track.style.removeProperty('transform'); view.moving = false; view.route = nextRoute; syncCarousel(view); };
       if (matchMedia('(prefers-reduced-motion: reduce)').matches || !view.track.isConnected) { finish(); return; }
-      const track = view.track, base = track.getBoundingClientRect().left - track.parentElement.getBoundingClientRect().left;
+      const track = view.track, start = track.getBoundingClientRect().left - track.parentElement.getBoundingClientRect().left, base = start - dragOffset;
       const step = view.panels[3].getBoundingClientRect().left - view.panels[2].getBoundingClientRect().left;
       if (!step) { finish(); return; }
       view.moving = true;
-      const animation = track.animate([{ transform:`translateX(${base}px)` }, { transform:`translateX(${base - direction * step}px)` }], { duration: 680, easing:'cubic-bezier(.24,.75,.24,1)', fill:'both' });
+      const animation = track.animate([{ transform:`translateX(${start}px)` }, { transform:`translateX(${base - direction * step}px)` }], { duration:dragOffset?420:680, easing:'cubic-bezier(.24,.75,.24,1)', fill:'both' });
       animation.onfinish = () => { finish(); animation.cancel(); };
       animation.oncancel = () => { if (view.moving) finish(); };
+    }
+
+    function wireCarouselSwipe(view) {
+      const viewport = view.host.querySelector('.lr-carousel-viewport');
+      let gesture = null, suppressUntil = 0;
+      viewport.addEventListener('pointerdown', event => {
+        if (view.moving || view.pool.length < 2 || event.button !== 0 || (event.pointerType === 'mouse' && !matchMedia('(max-width: 750px)').matches)) return;
+        const base = view.track.getBoundingClientRect().left - viewport.getBoundingClientRect().left;
+        gesture = { id:event.pointerId, x:event.clientX, y:event.clientY, base, offset:0, horizontal:false };
+        view.nextAt=Date.now()+9000;
+      });
+      viewport.addEventListener('pointermove', event => {
+        if (!gesture || gesture.id !== event.pointerId) return;
+        const dx=event.clientX-gesture.x, dy=event.clientY-gesture.y;
+        if (!gesture.horizontal) {
+          if (Math.abs(dy)>10 && Math.abs(dy)>Math.abs(dx)) { gesture=null; return; }
+          if (Math.abs(dx)<12 || Math.abs(dx)<=Math.abs(dy)) return;
+          gesture.horizontal=true; view.dragging=true;
+          try { viewport.setPointerCapture(event.pointerId); } catch {}
+        }
+        gesture.offset=Math.max(-viewport.clientWidth*.62,Math.min(viewport.clientWidth*.62,dx));
+        view.track.style.transform=`translateX(${gesture.base+gesture.offset}px)`;
+      });
+      function complete(event, cancelled=false) {
+        if (!gesture || event.pointerId!==gesture.id) return;
+        const current=gesture;gesture=null;view.dragging=false;
+        if (!current.horizontal) return;
+        suppressUntil=Date.now()+500;view.nextAt=Date.now()+9000;
+        if (view.pool.length<2) { view.track.style.removeProperty('transform');syncCarousel(view);return; }
+        if (!cancelled && Math.abs(current.offset)>=44) { slideCarousel(view,current.offset<0?1:-1,current.offset);return; }
+        view.track.style.removeProperty('transform');
+        if(matchMedia('(prefers-reduced-motion: reduce)').matches){syncCarousel(view);return;}
+        view.moving=true;
+        const animation=view.track.animate([{transform:`translateX(${current.base+current.offset}px)`},{transform:`translateX(${current.base}px)`}],{duration:210,easing:'cubic-bezier(.2,.75,.25,1)'});
+        animation.onfinish=()=>{view.moving=false;syncCarousel(view);};animation.oncancel=animation.onfinish;
+      }
+      viewport.addEventListener('pointerup',event=>complete(event));
+      viewport.addEventListener('pointercancel',event=>complete(event,true));
+      viewport.addEventListener('lostpointercapture',event=>complete(event,true));
+      viewport.addEventListener('click',event=>{if(Date.now()<suppressUntil){event.preventDefault();event.stopPropagation();}},true);
     }
 
     function renderCarousel(host, rows, now, canTrade, open, featured) {
@@ -211,17 +260,18 @@
       let view = carousels.get(host);
       if (!view) {
         host.classList.add('lr-carousel'); host.setAttribute('aria-label','Featured subway markets');
-        host.innerHTML = `<div class="lr-carousel-viewport"><div class="lr-carousel-track">${Array.from({length:5},()=>'<div class="lr-carousel-panel"></div>').join('')}</div><button type="button" class="lr-carousel-arrow prev" data-carousel-step="-1"><small class="lr-peek-route" aria-hidden="true"></small><span aria-hidden="true">‹</span></button><button type="button" class="lr-carousel-arrow next" data-carousel-step="1"><small class="lr-peek-route" aria-hidden="true"></small><span aria-hidden="true">›</span></button></div><div class="lr-carousel-controls"><span class="lr-carousel-position"></span><button type="button" data-carousel-pause>Pause</button></div>`;
+        host.innerHTML = `<div class="lr-carousel-viewport"><div class="lr-carousel-track">${Array.from({length:5},()=>'<div class="lr-carousel-panel"></div>').join('')}</div></div><div class="lr-carousel-controls"><button type="button" class="lr-carousel-arrow prev" data-carousel-step="-1"><small class="lr-peek-route" aria-hidden="true"></small><span aria-hidden="true">‹</span></button><div class="lr-carousel-center"><span class="lr-carousel-position"></span><button type="button" data-carousel-pause>Pause</button></div><button type="button" class="lr-carousel-arrow next" data-carousel-step="1"><small class="lr-peek-route" aria-hidden="true"></small><span aria-hidden="true">›</span></button></div>`;
         view = {host,track:host.querySelector('.lr-carousel-track'),panels:[...host.querySelectorAll('.lr-carousel-panel')],route:(closingMarket(pool,now,canTrade)||pool[0]).route,paused:matchMedia('(prefers-reduced-motion: reduce)').matches,moving:false,nextAt:Date.now()+9000};
         carousels.set(host,view);
+        wireCarouselSwipe(view);
         host.querySelectorAll('[data-carousel-step]').forEach(button => button.onclick = () => slideCarousel(view, Number(button.dataset.carouselStep)));
         host.querySelector('[data-carousel-pause]').onclick = () => { view.paused = !view.paused; view.nextAt = Date.now()+9000; syncCarousel(view); };
       }
       Object.assign(view,{pool,now,canTrade,open});
-      if (view.moving) return;
+      if (view.moving || view.dragging) return;
       syncCarousel(view);
       if (!view.paused && Date.now()>=view.nextAt && !document.hidden && !document.body.classList.contains('modal-open')) {
-        if (host.matches(':hover') || host.contains(document.activeElement)) view.nextAt=Date.now()+9000;
+        if ((matchMedia('(hover:hover) and (pointer:fine)').matches && host.matches(':hover')) || host.contains(document.activeElement)) view.nextAt=Date.now()+9000;
         else slideCarousel(view,1);
       }
     }
@@ -239,12 +289,13 @@
         if (!card) {
           card = document.createElement('article'); card.className = 'market-card lr-card'; card.dataset.market = row.market_id;
           card.style.setProperty('--route', routeColors[row.route] || '#657181');
-          card.innerHTML = `<div class="lr-card-top"><span class="lr-status"><i></i><span></span></span><span class="lr-clock"></span></div><div class="lr-card-title">${badge(row.route,'small')}<button type="button" class="lr-title"></button></div><div class="lr-card-meta"></div>${prices()}`;
+          card.innerHTML = `<div class="lr-card-top"><span class="lr-status"><i></i><span></span></span><span class="lr-clock"></span></div><div class="lr-card-title">${badge(row.route,'small')}<button type="button" class="lr-title"></button></div><div class="lr-card-meta"></div><div class="lr-card-deadline"><span>Arrive by</span><strong></strong></div>${prices()}`;
           wireCard(card, row.market_id, open);
           card.classList.add('lr-card-enter'); card.addEventListener('animationend', () => card.classList.remove('lr-card-enter'), { once: true });
         }
-        card.querySelector('.lr-title').textContent = row.question; card.querySelector('.lr-title').disabled = !canTrade(row);
+        marketTitle(card.querySelector('.lr-title'),row); card.querySelector('.lr-title').disabled = !canTrade(row);
         card.querySelector('.lr-card-meta').textContent = [row.direction, row.type].filter(Boolean).join(' · ');
+        const deadline=card.querySelector('.lr-card-deadline');deadline.hidden=!Number.isFinite(Date.parse(row.outcome_deadline));deadline.querySelector('strong').textContent=deadline.hidden?'':time(row.outcome_deadline)+' ET';
         card.querySelector('.lr-clock').textContent = `${secondsLeft(row, now) ? 'Locks in ' : ''}${lockLabel(row, now)}`;
         setStatus(card.querySelector('.lr-status'), row, now, canTrade); updatePrices(card, row, canTrade);
         if (grid.children[index] !== card) grid.insertBefore(card, grid.children[index] || null);
@@ -253,7 +304,7 @@
       renderCarousel(featuredHost,sorted,now,canTrade,open,featured);
     }
 
-    function decorateDetail(host, row) {
+    function decorateDetail(host, row, { focusTicket = false } = {}) {
       const modal = host.querySelector('section.modal[aria-label="Market details"]');
       if (!modal) return;
       modal.classList.add('lr-market-detail');
@@ -268,8 +319,24 @@
         else ticket.append(child);
       }
       layout.append(market,ticket); modal.append(layout);
+      const back=modal.querySelector('.modal-close');
+      if(back)back.innerHTML='<span class="lr-desktop-close" aria-hidden="true">×</span><span class="lr-mobile-back" aria-hidden="true">‹ Markets</span>';
+      const action=ticket.querySelector('#gCta,#reviewPick'),status=ticket.querySelector('#gMsg,#liveQuoteStatus');
+      if(action){
+        const bar=document.createElement('div');bar.className='lr-detail-actionbar';bar.innerHTML='<span class="lr-mobile-ticket-summary" aria-live="off"></span>';
+        if(status)bar.append(status);bar.append(action);ticket.insertBefore(bar,ticket.lastElementChild?.classList.contains('fineprint')?ticket.lastElementChild:null);
+      }
       ticket.querySelectorAll('[data-side],[data-gside]').forEach(button => button.setAttribute('aria-pressed', String(button.classList.contains('selected'))));
       syncChart(market.querySelector('.lr-chart'), row);
+      if(focusTicket && matchMedia('(max-width: 750px)').matches){
+        requestAnimationFrame(()=>{if(!modal.isConnected)return;ticket.querySelector('.selected[data-side],.selected[data-gside]')?.focus({preventScroll:true});modal.scrollTo({top:ticket.getBoundingClientRect().top-modal.getBoundingClientRect().top+modal.scrollTop-54,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});});
+      }
+    }
+
+    function syncTicketSummary(host, side, stake) {
+      const summary=host?.querySelector('.lr-mobile-ticket-summary');if(!summary)return;
+      const label=side?`${side}${Number.isInteger(stake)&&stake>0?' · '+stake+' Tokens':''}`:'Choose a side';
+      if(summary.textContent!==label)summary.textContent=label;
     }
 
     function showReward(message) {
@@ -279,7 +346,7 @@
       document.body.append(notice); setTimeout(() => notice.remove(), 2300);
     }
 
-    return { record: (rows, now) => history.record(rows, now), renderBoard, decorateDetail, showReward,
+    return { record: (rows, now) => history.record(rows, now), renderBoard, decorateDetail, showReward, syncTicketSummary,
       syncDetail: (host, row) => syncChart(host?.querySelector('.lr-chart'), row) };
   }
   return { create, createHistory, closingMarket, featuredRoutes, wrap, lockLabel, secondsLeft };

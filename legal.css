@@ -34,5 +34,6 @@ strong { color:var(--ink); font-weight:650; }
 .note { background:linear-gradient(130deg,#242922,#1a1d22 70%); border:1px solid #3c4541; border-radius:12px; padding:17px 20px; margin:0 0 24px; }
 .legal-document > p:last-child { border-top:1px solid var(--line); margin-top:34px!important; padding-top:20px; font-size:14px; }
 @media(max-width:800px) { .legal-layout { grid-template-columns:minmax(0,680px); padding:30px 20px 55px; gap:0; } .legal-toc { display:none; } .legal-header-inner { padding-inline:17px; } }
+@media(max-width:800px) { .legal-header-inner { padding-top:max(7px,env(safe-area-inset-top,0px)); } .legal-header nav a { display:inline-flex; align-items:center; min-height:44px; } .back { min-height:44px; align-items:center; margin-bottom:9px; } .legal-layout { padding-bottom:calc(55px + env(safe-area-inset-bottom,0px)); } }
 @media(max-width:410px) { .legal-brand img { width:112px; } .legal-header nav { gap:13px; } .legal-header nav a { font-size:12px; } .legal-header-inner { gap:13px; padding-inline:14px; } .legal-layout { padding-inline:17px; } h2 { font-size:19px; } }
 @media(prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } }
