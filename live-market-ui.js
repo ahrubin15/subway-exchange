@@ -16,6 +16,15 @@
   };
   const closingMarket = (rows, now, canTrade) => rows.filter(row => secondsLeft(row, now) > 0 && canTrade(row))
     .sort((a, b) => Date.parse(a.lock_at) - Date.parse(b.lock_at))[0] || null;
+  const wrap = (index, size) => ((index % size) + size) % size;
+  function featuredRoutes(rows, now, canTrade) {
+    const byRoute = new Map();
+    for (const row of rows.filter(item => secondsLeft(item, now) > 0).sort((a,b) => Date.parse(a.lock_at) - Date.parse(b.lock_at))) {
+      const prior = byRoute.get(row.route);
+      if (!prior || (!canTrade(prior) && canTrade(row))) byRoute.set(row.route, row);
+    }
+    return [...byRoute.values()].sort((a,b) => a.route.localeCompare(b.route, 'en', { numeric: true }));
+  }
 
   function createHistory(limit = 120) {
     const markets = new Map();
@@ -44,6 +53,7 @@
   function create({ safe, fmt, badge, routeColors, time }) {
     const history = createHistory();
     const chartState = new WeakMap();
+    const carousels = new WeakMap();
     const chartWindow = new ResizeObserver(entries => {
       for (const entry of entries) if (entry.target.isConnected) draw(entry.target);
       else chartWindow.unobserve(entry.target);
@@ -136,6 +146,86 @@
       });
     }
 
+    function syncHero(panel, row, now, canTrade, open) {
+      let hero = panel.firstElementChild;
+      if (hero?.dataset.market !== row.market_id) {
+        panel.innerHTML = `<article class="lr-spotlight" data-market="${safe(row.market_id)}" style="--route:${routeColors[row.route] || '#657181'}"><div class="lr-spotlight-copy"><div class="lr-spotlight-status"><span class="lr-status"><i></i><span></span></span><strong data-hero-lock></strong></div><div class="lr-spotlight-title">${badge(row.route)}<div><p data-hero-meta></p><button class="lr-title" type="button"></button></div></div><div class="lr-spotlight-quote"><strong data-hero-price></strong><span>YES price</span><span class="lr-deadline" data-hero-deadline></span></div>${prices()}</div>${chartMarkup(row)}</article>`;
+        hero = panel.firstElementChild; wireCard(hero, row.market_id, open);
+      }
+      hero.querySelector('.lr-title').textContent = row.question;
+      hero.querySelector('.lr-title').disabled = !canTrade(row);
+      hero.querySelector('[data-hero-lock]').textContent = `Locks in ${lockLabel(row, now)}`;
+      hero.querySelector('[data-hero-meta]').textContent = [row.direction, row.type].filter(Boolean).join(' · ');
+      hero.querySelector('[data-hero-price]').textContent = fmt(row.quotes.YES.ask_ppm);
+      hero.querySelector('[data-hero-deadline]').textContent = row.outcome_deadline ? `Arrive by ${time(row.outcome_deadline)} ET` : '';
+      setStatus(hero.querySelector('.lr-status'), row, now, canTrade); updatePrices(hero, row, canTrade); syncChart(hero.querySelector('.lr-chart'), row);
+    }
+
+    function syncCarousel(view) {
+      const { pool, host, track, panels, now, canTrade, open } = view;
+      if (!pool.length) return;
+      let index = pool.findIndex(row => row.route === view.route);
+      if (index < 0) { const first = closingMarket(pool, now, canTrade) || pool[0]; index = pool.indexOf(first); view.route = first.route; }
+      host.classList.toggle('lr-carousel-single', pool.length === 1);
+      panels.forEach((panel, i) => {
+        panel.hidden = pool.length === 1 && i !== 2;
+        if (panel.hidden) return;
+        panel.inert = i !== 2; panel.setAttribute('aria-hidden', String(i !== 2));
+        syncHero(panel, pool[wrap(index + i - 2, pool.length)], now, canTrade, open);
+      });
+      const prev = pool[wrap(index - 1, pool.length)], next = pool[wrap(index + 1, pool.length)];
+      const prevButton = host.querySelector('[data-carousel-step="-1"]'), nextButton = host.querySelector('[data-carousel-step="1"]');
+      prevButton.hidden = nextButton.hidden = pool.length === 1;
+      prevButton.setAttribute('aria-label', `Previous featured market · Line ${prev.route}`);
+      nextButton.setAttribute('aria-label', `Next featured market · Line ${next.route}`);
+      for (const [button,row] of [[prevButton,prev],[nextButton,next]]) {
+        const marker=button.querySelector('.lr-peek-route');marker.textContent=row.route;marker.style.background=routeColors[row.route]||'#657181';
+      }
+      host.querySelector('.lr-carousel-position').textContent = `Line ${view.route} · ${index + 1} of ${pool.length}`;
+      host.querySelector('.lr-carousel-controls').hidden = pool.length === 1;
+      const pause = host.querySelector('[data-carousel-pause]');
+      pause.textContent = view.paused ? 'Resume' : 'Pause'; pause.setAttribute('aria-label', view.paused ? 'Resume featured market rotation' : 'Pause featured market rotation');
+    }
+
+    function slideCarousel(view, direction) {
+      if (view.moving || view.pool.length < 2) return;
+      const index = view.pool.findIndex(row => row.route === view.route);
+      const nextRoute = view.pool[wrap(Math.max(0, index) + direction, view.pool.length)].route;
+      view.nextAt = Date.now() + 9000;
+      const finish = () => { view.moving = false; view.route = nextRoute; syncCarousel(view); };
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches || !view.track.isConnected) { finish(); return; }
+      const track = view.track, base = track.getBoundingClientRect().left - track.parentElement.getBoundingClientRect().left;
+      const step = view.panels[3].getBoundingClientRect().left - view.panels[2].getBoundingClientRect().left;
+      if (!step) { finish(); return; }
+      view.moving = true;
+      const animation = track.animate([{ transform:`translateX(${base}px)` }, { transform:`translateX(${base - direction * step}px)` }], { duration: 680, easing:'cubic-bezier(.24,.75,.24,1)', fill:'both' });
+      animation.onfinish = () => { finish(); animation.cancel(); };
+      animation.oncancel = () => { if (view.moving) finish(); };
+    }
+
+    function renderCarousel(host, rows, now, canTrade, open, featured) {
+      if (!host) return;
+      const pool = featured ? featuredRoutes(rows, now, canTrade) : [];
+      host.hidden = !pool.length;
+      if (!pool.length) return;
+      let view = carousels.get(host);
+      if (!view) {
+        host.classList.add('lr-carousel'); host.setAttribute('aria-label','Featured subway markets');
+        host.innerHTML = `<div class="lr-carousel-viewport"><div class="lr-carousel-track">${Array.from({length:5},()=>'<div class="lr-carousel-panel"></div>').join('')}</div><button type="button" class="lr-carousel-arrow prev" data-carousel-step="-1"><small class="lr-peek-route" aria-hidden="true"></small><span aria-hidden="true">‹</span></button><button type="button" class="lr-carousel-arrow next" data-carousel-step="1"><small class="lr-peek-route" aria-hidden="true"></small><span aria-hidden="true">›</span></button></div><div class="lr-carousel-controls"><span class="lr-carousel-position"></span><button type="button" data-carousel-pause>Pause</button></div>`;
+        view = {host,track:host.querySelector('.lr-carousel-track'),panels:[...host.querySelectorAll('.lr-carousel-panel')],route:(closingMarket(pool,now,canTrade)||pool[0]).route,paused:matchMedia('(prefers-reduced-motion: reduce)').matches,moving:false,nextAt:Date.now()+9000};
+        carousels.set(host,view);
+        host.querySelectorAll('[data-carousel-step]').forEach(button => button.onclick = () => slideCarousel(view, Number(button.dataset.carouselStep)));
+        host.querySelector('[data-carousel-pause]').onclick = () => { view.paused = !view.paused; view.nextAt = Date.now()+9000; syncCarousel(view); };
+      }
+      Object.assign(view,{pool,now,canTrade,open});
+      if (view.moving) return;
+      syncCarousel(view);
+      if (!view.paused && Date.now()>=view.nextAt && !document.hidden && !document.body.classList.contains('modal-open')) {
+        if (host.matches(':hover') || host.contains(document.activeElement)) view.nextAt=Date.now()+9000;
+        else slideCarousel(view,1);
+      }
+    }
+
     function renderBoard(host, featuredHost, { rows, now, canTrade, open, featured = true }) {
       if (!host) return;
       host.classList.remove('cards'); host.classList.add('lr-board');
@@ -160,21 +250,7 @@
         if (grid.children[index] !== card) grid.insertBefore(card, grid.children[index] || null);
       }
       host.querySelector('#boardEmpty').hidden = !!sorted.length;
-      if (!featuredHost) return;
-      const row = featured ? closingMarket(sorted, now, canTrade) || sorted.find(item => secondsLeft(item, now) > 0) : null;
-      featuredHost.hidden = !row;
-      if (!row) { featuredHost.replaceChildren(); return; }
-      let hero = featuredHost.firstElementChild;
-      if (hero?.dataset.market !== row.market_id) {
-        featuredHost.innerHTML = `<article class="lr-spotlight" data-market="${safe(row.market_id)}" style="--route:${routeColors[row.route] || '#657181'}"><div class="lr-spotlight-copy"><div class="lr-spotlight-status"><span class="lr-status"><i></i><span></span></span><strong data-hero-lock></strong></div><div class="lr-spotlight-title">${badge(row.route)}<div><p data-hero-meta></p><button class="lr-title" type="button"></button></div></div><div class="lr-spotlight-quote"><strong data-hero-price></strong><span>YES price</span><span class="lr-deadline" data-hero-deadline></span></div>${prices()}</div>${chartMarkup(row)}</article>`;
-        hero = featuredHost.firstElementChild; wireCard(hero, row.market_id, open);
-      }
-      hero.querySelector('.lr-title').textContent = row.question;
-      hero.querySelector('[data-hero-lock]').textContent = `Locks in ${lockLabel(row, now)}`;
-      hero.querySelector('[data-hero-meta]').textContent = [row.direction, row.type].filter(Boolean).join(' · ');
-      hero.querySelector('[data-hero-price]').textContent = fmt(row.quotes.YES.ask_ppm);
-      hero.querySelector('[data-hero-deadline]').textContent = row.outcome_deadline ? `Arrive by ${time(row.outcome_deadline)} ET` : '';
-      setStatus(hero.querySelector('.lr-status'), row, now, canTrade); updatePrices(hero, row, canTrade); syncChart(hero.querySelector('.lr-chart'), row);
+      renderCarousel(featuredHost,sorted,now,canTrade,open,featured);
     }
 
     function decorateDetail(host, row) {
@@ -206,5 +282,5 @@
     return { record: (rows, now) => history.record(rows, now), renderBoard, decorateDetail, showReward,
       syncDetail: (host, row) => syncChart(host?.querySelector('.lr-chart'), row) };
   }
-  return { create, createHistory, closingMarket, lockLabel, secondsLeft };
+  return { create, createHistory, closingMarket, featuredRoutes, wrap, lockLabel, secondsLeft };
 });

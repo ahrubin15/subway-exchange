@@ -997,11 +997,38 @@ window.SubwayLivePreview = {
     }
 
 
-    // --- Guest layer: signed-out visitors browse markets; betting asks for an account. Self-contained; kill switch: ?guest=0 or GUEST_DEFAULT=false. ---
+    // Guest browsing and the separate live-market practice pass. Account trading still uses verified authentication.
     const GUEST_DEFAULT=true; // kill switch: set false, or use ?guest=0 to force it off for testing
     const guestParam=new URLSearchParams(location.search).get('guest');
     const guestEnabled=guestParam==='0'?false:(guestParam==='1'||GUEST_DEFAULT);
     const guest={on:false,rows:[],loaded:false,busy:false,error:'',fails:0,timer:null,tick:null,route:'ALL',type:'All Types',search:'',sig:'',pick:null,signature:''};
+    const passAPI=liveUI?window.SubwayLiveGuest:null,localPreview=['localhost','127.0.0.1','::1'].includes(location.hostname);
+    const guestPass={available:!!passAPI&&localPreview,resultService:false,checked:false,busy:false,polling:false,nextPoll:0,state:null};
+    const passState=()=>passAPI?.load(localStorage);
+    const withPassLock=fn=>navigator.locks?.request?navigator.locks.request(passAPI.KEY,fn):Promise.resolve().then(fn);
+    function renderGuestPass(){
+      const slot=document.getElementById('guestPass');if(!slot||!guestPass.available)return;
+      const p=guestPass.state=passState(),left=passAPI.remaining(p),signature=JSON.stringify([p,guestPass.checked,guestPass.resultService]);
+      if(slot.dataset.signature===signature)return;
+      const opened=slot.querySelector('details')?.open;slot.dataset.signature=signature;slot.hidden=false;
+      slot.innerHTML=`<div class="lr-pass-bar"><span class="lr-pass-coin" aria-hidden="true"><small>N</small><b>Y</b><small>C</small></span><div class="lr-pass-copy"><strong>${left?'Your guest pass':'Your two free picks are in'}</strong><span>${left?`${left} of 2 free predictions left · Live markets`:'Create a free account to keep playing'}</span></div><div class="lr-pass-balance"><strong>${tokens(p.balance)}</strong><span>Practice balance</span></div><button class="btn lr-pass-signup" type="button">${left?'Sign up · +1,000 T':'Unlock 1,000 T'}</button></div>${p.tickets.length?`<details class="lr-pass-history" ${opened?'open':''}><summary>Your practice predictions (${p.tickets.length})</summary>${p.tickets.map(t=>`<article class="lr-pass-ticket">${classicBullet(t.route,'small')}<div><strong>${safe(t.question)}</strong><span>${safe(t.side)} · ${fmt(t.askPpm)} · ${tokens(t.stakeMinor)}</span></div><span class="lr-pass-result ${safe(t.status)}">${t.status==='pending'?'Awaiting result':t.status==='void'?'Refunded':t.status==='won'?'Won '+tokens(t.payoutMinor):'Lost'}</span></article>`).join('')}</details>`:''}<p class="lr-pass-note">Practice Tokens stay in this browser and are separate from your account.${guestPass.checked&&!guestPass.resultService?' Live outcome service is not enabled in this preview yet.':''}</p>`;
+      slot.querySelector('.lr-pass-signup').onclick=()=>{guestStop();signInView('',true);};
+    }
+    async function checkGuestPass(){
+      if(!passAPI||guestPass.checked)return;
+      try{const {data,error}=await authClient.rpc('get_guest_market_outcomes',{p_market_ids:[]});guestPass.resultService=!error&&Array.isArray(data);}catch{}
+      guestPass.checked=true;guestPass.available=guestPass.resultService||localPreview;
+      if(guest.on){renderGuestPass();guestSheetSync();}
+    }
+    async function pollGuestResults(){
+      if(!guestPass.available||!guestPass.resultService||guestPass.polling||Date.now()<guestPass.nextPoll)return;
+      const pending=passState().tickets.filter(t=>t.status==='pending'&&Date.now()>=Date.parse(t.deadline||t.lockAt)).map(t=>t.marketId);
+      if(!pending.length)return;guestPass.polling=true;guestPass.nextPoll=Date.now()+12000;
+      try{const {data,error}=await authClient.rpc('get_guest_market_outcomes',{p_market_ids:[...new Set(pending)]});if(error||!Array.isArray(data))return;
+        const completed=await withPassLock(()=>{const current=passState(),settled=passAPI.settle(current,data);if(settled.length)passAPI.save(localStorage,current);return settled;});
+        if(completed.length){renderGuestPass();const returned=completed.reduce((sum,t)=>sum+t.payoutMinor,0);if(returned)liveUI.showReward('+'+tokens(returned)+' practice Tokens returned');else showToast('Your practice prediction settled.');}
+      }catch{}finally{guestPass.polling=false;}
+    }
     const draftKey='sx_draft_v1',draftTtl=30*60*1000;
     const track=(name,props={})=>{try{if(typeof window.sxTrack==='function')window.sxTrack(name,props);}catch{}};
     const guestStyle=document.createElement('style');
@@ -1030,7 +1057,7 @@ window.SubwayLivePreview = {
         if(!guest.loaded&&guest.fails>=2){guest.busy=false;guestExit('');return;}
       }
       guest.busy=false;
-      if(guest.on)guestRender();
+      if(guest.on){guestRender();void pollGuestResults();}
     }
     function guestView(){
       guest.on=true;guest.loaded=false;guest.fails=0;guest.error='';guest.sig='';guest.fsig='';
@@ -1039,6 +1066,7 @@ window.SubwayLivePreview = {
       main.innerHTML='<div class="pagehead"><div><h1>Markets</h1><p>Predict NYC subway arrivals. Always free to play.</p></div><button class="btn secondary guest-login" id="guestLogin" type="button">Log in</button></div><div class="ticker"><span>● <strong>LIVE MTA DATA</strong> · Virtual Tokens</span></div><section class="shell-section filters-section" id="guestFilters"></section><section class="shell-section"><div class="sx-market-tools"><label class="sx-market-search"><span>Search markets</span><input id="guestMarketSearch" class="field" type="search" placeholder="Find a station or train"></label></div><p id="guestStatus" class="fineprint" role="status">Loading live markets...</p><div class="cards" id="guestCards"></div><p class="intro-note">Free to play. Tokens have no cash value.</p></section>';
       document.getElementById('guestLogin').onclick=()=>guestExit('');
       if(liveUI)redesignHeader('guest');
+      if(passAPI){const pass=document.createElement('section');pass.id='guestPass';pass.className='lr-pass';pass.hidden=true;main.querySelector('.ticker').before(pass);renderGuestPass();void checkGuestPass();}
       if(liveUI){const featured=document.createElement('section');featured.id='boardFeatured';featured.className='lr-featured';featured.hidden=true;document.getElementById('guestFilters').before(featured);}
       const search=document.getElementById('guestMarketSearch');search.value=guest.search;search.oninput=()=>{guest.search=search.value;guest.sig='';guestRender();};
       track('landing_view');
@@ -1070,7 +1098,7 @@ window.SubwayLivePreview = {
       if(liveUI){
         const canTrade=r=>!guest.error&&r.current!==false&&['YES','NO'].every(side=>Date.parse(r.quotes[side].quote_expires_at)>Date.now());
         liveUI.renderBoard(host,document.getElementById('boardFeatured'),{rows:shown,now:Date.now(),canTrade,open:(id,side)=>{const r=guestRows().find(x=>x.market_id===id);if(r&&canTrade(r))guestOpen(r,side);}});
-        const active=shown.filter(canTrade).length,status=document.getElementById('guestStatus');if(status)status.textContent=guest.error||(active?active+' live markets'+(shown.length>active?' · '+(shown.length-active)+' updating odds':''):'Checking for fresh quotes...');guestSheetSync();return;
+        const active=shown.filter(canTrade).length,status=document.getElementById('guestStatus');if(status)status.textContent=guest.error||(active?active+' live markets'+(shown.length>active?' · '+(shown.length-active)+' updating odds':''):'Checking for fresh quotes...');renderGuestPass();guestSheetSync();return;
       }
       const sig=JSON.stringify(shown.map(r=>[r.market_id,r.quotes.YES.ask_ppm,r.quotes.NO.ask_ppm]));
       if(sig!==guest.sig){
@@ -1101,11 +1129,14 @@ window.SubwayLivePreview = {
       const r=guestCurrent();
       if(r){p.market=r;for(const b of document.querySelectorAll('#guestOverlay [data-gside]'))b.querySelector('strong').textContent=fmt(r.quotes[b.dataset.gside].ask_ppm);}
       if(r)liveUI?.syncDetail(document.getElementById('guestOverlay'),r);
-      const gross=Math.floor(p.stake*100*1000000/p.market.quotes[p.side].ask_ppm+.5),ok=Number.isInteger(p.stake)&&p.stake>=10&&p.stake<=250;
+      const practice=guestPass.available&&passAPI.remaining(passState())>0,max=practice?passAPI.MAX_STAKE:250;
+      const gross=Math.floor(p.stake*100*1000000/p.market.quotes[p.side].ask_ppm+.5),ok=Number.isInteger(p.stake)&&p.stake>=10&&p.stake<=max;
       for(const [id,v] of [['gRisk',p.stake*100],['gReturn',gross],['gProfit',gross-p.stake*100]]){const el=document.getElementById(id);if(el)el.innerHTML=ok?cash(v):'—';}
       const updating=liveUI&&r&&(guest.error||r.current===false||['YES','NO'].some(side=>Date.parse(r.quotes[side].quote_expires_at)<=Date.now()));
-      const msg=document.getElementById('gMsg');if(msg)msg.textContent=!r?'This market just closed. Pick another.':updating?'Updating odds...':!ok?'Enter 10-250 whole Tokens.':'';
-      const cta=document.getElementById('gCta');if(cta)cta.disabled=!r||!ok||!!updating;
+      const passError=practice&&r?passAPI.validate(passState(),r,p.side,p.stake,Date.now()):'';
+      const msg=document.getElementById('gMsg');if(msg)msg.textContent=!r?'This market just closed. Pick another.':updating?'Updating odds...':p.trialError||(!ok?`Enter 10–${max} whole Tokens.`:passError);
+      const cta=document.getElementById('gCta');if(cta){cta.textContent=practice?'Punch free prediction':guestPass.available?'Create account · +1,000 T':'Create an Account to Play!';cta.disabled=!r||!ok||!!updating||!!passError||guestPass.busy;}
+      const custom=document.getElementById('gStake');if(custom)custom.max=String(max);
       const lock=document.getElementById('gLock');if(lock){const n=Math.max(0,Math.ceil((Date.parse(p.market.lock_at)-Date.now())/1000));lock.textContent=Math.floor(n/60)+':'+String(n%60).padStart(2,'0');}
     }
     function guestSheet(){
@@ -1126,10 +1157,28 @@ window.SubwayLivePreview = {
     }
     function guestSaveDraft(){
       const p=guest.pick;if(!p)return;
+      if(p.trialComplete)return;
       try{localStorage.setItem(draftKey,JSON.stringify({v:1,marketId:p.market.market_id,side:p.side,stake:p.stake,quoteId:p.market.quotes[p.side].quote_id,askPpm:p.market.quotes[p.side].ask_ppm,savedAt:Date.now()}));}catch{}
     }
-    function guestCta(){
+    async function guestCta(){
       const p=guest.pick;if(!p)return;
+      if(guestPass.available&&passAPI.remaining(passState())>0){
+        if(guestPass.busy)return;const selectedQuote=p.market.quotes[p.side].quote_id;guestPass.busy=true;p.trialError='';guestSheetSync();
+        try{
+          const result=await withPassLock(()=>{
+            const r=guestCurrent(),current=passState();
+            if(!r||guest.error||r.quotes[p.side].quote_id!==selectedQuote)return {ok:false,error:'Odds updated. Review your current quote.'};
+            const placed=passAPI.place(current,r,p.side,p.stake);if(placed.ok)passAPI.save(localStorage,current);return placed;
+          });
+          if(!result.ok){p.trialError=result.error;return;}
+          p.trialComplete=true;renderGuestPass();showClassicTrain(p.market.route);showToast('Practice ticket punched · '+p.side+' · '+tokens(result.ticket.stakeMinor));
+          if(passAPI.remaining(passState())>0){guestClose();return;}
+          p.stage='signup';p.mode='create';p.msg='';
+          setTimeout(()=>{if(guest.on&&guest.pick===p){if(beta.full){guestStop();betaFullView(false);}else guestSignupSheet();}},matchMedia('(prefers-reduced-motion: reduce)').matches?0:2700);
+        }catch{p.trialError='Could not save your practice ticket. Please try again.';}
+        finally{guestPass.busy=false;guestSheetSync();}
+        return;
+      }
       track('ticket_cta_tap');
       if(beta.full){track('beta_full_seen');guestStop();betaFullView(false);return;}
       guestSaveDraft();p.stage='signup';p.mode='create';p.msg='';guestSignupSheet();
@@ -1142,6 +1191,7 @@ window.SubwayLivePreview = {
       const create=p.mode==='create';
       sheet.innerHTML=`<div class="gbar"><h3>${create?'Create your account':'Log in'}</h3><button class="modal-close" id="gsClose" aria-label="Close" style="position:static">&times;</button></div><p class="fineprint" style="margin:0 0 10px">Your ${safe(p.side)} pick is saved. Free to play, Tokens have no cash value.</p>${GOOGLE_ENABLED?'<button class="btn secondary fill auth-google" id="gsGoogle" type="button"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.2 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.5 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z"/><path fill="#FBBC05" d="M10.5 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.8-4.7l-7.9-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.8 2.3-8.4 2.3-6.3 0-11.6-4-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg><span>Continue with Google</span></button><div class="auth-or" aria-hidden="true"><span>or</span></div>':''}<form id="gsForm"><label class="form-label" for="gsEmail">Email</label><input class="field" id="gsEmail" type="email" autocomplete="email" required><label class="form-label" for="gsPw">Password</label><input class="field" id="gsPw" type="password" autocomplete="${create?'new-password':'current-password'}" ${create?'minlength="12"':''} required>${create?'<p class="fineprint">At least 12 characters.</p>':''}<button class="btn fill" id="gsGo" type="submit" style="margin-top:12px">${create?'Create account':'Log in'}</button></form><p id="gsMsg" class="fineprint" role="status">${safe(p.msg||'')}</p><button class="auth-link" id="gsToggle" type="button">${create?'Already have an account? Log in':'New here? Create an account'}</button>`;
       host.append(back,sheet);
+      if(p.trialComplete){const note=sheet.querySelector('p.fineprint');if(note)note.textContent=create?'Your two free predictions are in. Create an account to receive 1,000 Tokens and keep playing. Practice Tokens remain in this browser.':'Log in to keep playing with your account balance.';}
       const close=()=>{back.remove();sheet.remove();p.stage='detail';};
       back.onclick=close;document.getElementById('gsClose').onclick=close;
       document.getElementById('gsToggle').onclick=()=>{p.mode=create?'login':'create';p.msg='';guestSignupSheet();};

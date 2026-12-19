@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { createHistory, closingMarket, lockLabel } = require('../live-market-ui');
+const { createHistory, closingMarket, featuredRoutes, wrap, lockLabel } = require('../live-market-ui');
 
 const now = Date.parse('2026-12-19T15:00:00Z');
 function market(id, lockSeconds, yes = 620000, no = 420000, quoteVersion = 1) {
@@ -37,4 +37,10 @@ test('featured market is the next tradable one to close, excluding locked and un
   assert.equal(closingMarket(rows,now,()=>false),null);
   assert.equal(lockLabel(rows[3],now),'0:20');
   assert.equal(lockLabel(rows[1],now),'Closed');
+});
+
+test('carousel picks one current market per route and wraps in both directions', () => {
+  const rows = [{...market('two-stale',10),route:'2'},{...market('two-fresh',20),route:'2'},{...market('one',30),route:'1'},{...market('seven',25),route:'7'},{...market('closed',-1),route:'4'}];
+  assert.deepEqual(featuredRoutes(rows,now,row=>row.market_id!=='two-stale').map(row=>row.market_id),['one','two-fresh','seven']);
+  assert.equal(wrap(-1,3),2); assert.equal(wrap(3,3),0);
 });
