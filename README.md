@@ -6,6 +6,8 @@ A free-to-play fictional-token NYC transit prediction game. **Not real-money bet
 
 Open `index.html` from a local static web server for the redesigned market browser, prediction ticket, portfolio and guest pass experiment.
 
+The visual direction uses the existing Subway Exchange mark and subway-route colors, with a light exchange-style layout, restrained typography and a focused chart next to the prediction ticket. The market browsing and short-duration prediction workflows were informed by Kalshi and Polymarket, and the [Anti Slop](https://github.com/miqdadbadjuber/anti-slop), [UI/UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill), and [Taste Skill](https://github.com/Leonxlnx/taste-skill) design guidance. Instrument Sans is included with its OFL license.
+
 - Guests receive 250 browser-local practice Tokens and can make two simulated predictions. Guest stakes are capped at 100 Tokens to leave enough for a second pick.
 - After the second prediction, the preview offers a local account with a one-time 1,000-Token welcome grant. Practice history and account balances remain separate.
 - The sample board and quick simulated settlement allow testing without creating production accounts or placing live tickets. `?live=1` opens the existing server-backed integration with the redesign skin. `?classic=1` opens the previous local demo.
