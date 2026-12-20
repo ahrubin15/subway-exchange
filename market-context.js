@@ -127,24 +127,12 @@
     }
 
     function mount(market,row) {
-      const chart = market.querySelector('.lr-chart');
-      if (!chart) return;
       const { line, alerts:routes } = serviceFor(row), panel = market.ownerDocument.createElement('div');
       panel.className = 'lr-market-context';
-      panel.innerHTML = `<section id="market-line-history" aria-labelledby="market-history-title" tabindex="-1"><div class="lr-context-head"><h2 id="market-history-title">Line history</h2><a href="${historySource}" target="_blank" rel="noopener">MTA Open Data</a></div><div data-context-history>${line ? 'Loading line history…' : 'MTA line history is unavailable for this service.'}</div></section>
+      panel.innerHTML = `<section id="market-line-history" aria-labelledby="market-history-title"><div class="lr-context-head"><h2 id="market-history-title">Line history</h2><a href="${historySource}" target="_blank" rel="noopener">MTA Open Data</a></div><div data-context-history>${line ? 'Loading line history…' : 'MTA line history is unavailable for this service.'}</div></section>
         <section aria-label="Service alerts"><div class="lr-context-head"><h2>Service alerts</h2><a href="${alertSource}" target="_blank" rel="noopener">All MTA alerts</a></div><div data-context-alerts>Checking live alerts…</div></section>`;
-      const historyPanel=panel.firstElementChild, jump=market.ownerDocument.createElement('a');
-      jump.className='lr-context-jump';
-      jump.href='#market-line-history';
-      jump.textContent='Line history ↓';
-      jump.onclick=event=>{
-        event.preventDefault();
-        historyPanel.focus({preventScroll:true});
-        historyPanel.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
-      };
-      chart.querySelector('.lr-chart-heading')?.append(jump);
       sections.set(panel,{ line,routes,nextHistory:0,nextAlerts:0,history:panel.querySelector('[data-context-history]'),alerts:panel.querySelector('[data-context-alerts]') });
-      chart.after(panel);
+      market.append(panel);
       refresh(panel);
       return panel;
     }
