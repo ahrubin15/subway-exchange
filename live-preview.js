@@ -388,6 +388,10 @@ window.SubwayLivePreview = {
       return state.error?[]:state.rows.filter(r=>lineConfig.get(r.route)?.enabled===true&&Date.parse(r.lock_at)>now&&r.quotes.YES&&r.quotes.NO&&['YES','NO'].every(side=>Date.parse(r.quotes[side].quote_expires_at)+30000>now));
     }
     const tradable=r=>['YES','NO'].every(side=>Date.parse(r.quotes[side].quote_expires_at)>Date.now()+state.offset);
+    // Quotes are replaced in batches about every 30 s, with a few seconds between batches. Keep the last odds on the board
+    // through that gap. Buying still needs an unexpired quote: the ticket checks that separately.
+    const QUOTE_GAP_MS=15000;
+    const steady=(r,now)=>r.current!==false||now-(r.seen||0)<QUOTE_GAP_MS;
     function renderRows(){
       if(restored)return renderClassicRows();
       if(!state.token||!document.getElementById('liveCards')||state.tab!=='lines')return;
@@ -775,7 +779,7 @@ window.SubwayLivePreview = {
       if(!row){
         status.hidden=false;
         const loaded=guestMode?guest.loaded:!!state.updated,error=guestMode?guest.error:state.error;
-        status.textContent=error?'Live prices are unavailable. Checking again automatically.':loaded?'This market is closed or no longer available.':'Loading this market…';
+        status.textContent=error?'Live prices are unavailable. Checking again automatically.':loaded&&!rows.length?'Getting the latest odds…':loaded?'This market is closed or no longer available.':'Loading this market…';
         return;
       }
       status.hidden=true;
@@ -1113,7 +1117,7 @@ window.SubwayLivePreview = {
       const matches=r=>(!commute||onCommute(commute,r))&&(selectedRoute==='ALL'||r.route===selectedRoute)&&(selectedType==='All Types'||r.type===selectedType)&&marketMatchesSearch(r,marketSearch);
       const fresh=new Map(visibleRows().filter(matches).map(r=>[r.market_id,r]));
       if(liveUI){
-        const now=Date.now()+state.offset,display=state.error?availableMarketRows().filter(matches):[...fresh.values()],canTrade=r=>!state.error&&r.current!==false&&tradable(r);
+        const now=Date.now()+state.offset,display=state.error?availableMarketRows().filter(matches):[...fresh.values()],canTrade=r=>!state.error&&steady(r,now);
         const station=commute&&selectedStop?commuteApi.stationName(selectedStop.split(':')[1]):'';
         const commuteLabels=commute?{next:station?'Next at '+station:'Next on your commute',more:station?'Also at this station':'Also on your commute',all:station?'Markets at '+station:'Markets on your commute'}:null;
         liveUI.renderBoard(host,document.getElementById('boardFeatured'),{rows:display,now,canTrade,commute:commuteLabels,marketHref,openPage:openMarketPage,open:(id,side)=>{const current=visibleRows().find(r=>r.market_id===id);if(current&&canTrade(current))openPurchase(current,side);}});
@@ -1434,7 +1438,7 @@ window.SubwayLivePreview = {
         applyLineConfig(c.data);
         const now=Date.now(),fresh=groupMarkets(m.data);liveUI?.record(fresh,now);
         if(liveUI){const ids=new Set(fresh.map(r=>r.market_id));for(const r of fresh){r.seen=now;r.current=true;}for(const r of guest.rows)if(!ids.has(r.market_id)&&Date.parse(r.lock_at)>now&&now-(r.seen||0)<45000)fresh.push({...r,current:false});}
-        guest.rows=fresh;guest.error='';guest.fails=0;guest.loaded=true;
+        guest.rows=fresh;guest.error='';guest.fails=0;guest.loaded=true;guest.loadedAt=Date.now();
       }catch{
         guest.fails++;guest.error='Live data unavailable. Retrying automatically.';
         if(!guest.loaded&&guest.fails>=2){guest.busy=false;guestExit('');return;}
@@ -1457,7 +1461,9 @@ window.SubwayLivePreview = {
       track('landing_view');
       clearInterval(guest.timer);clearInterval(guest.tick);
       guest.timer=setInterval(guestLoad,6000);
-      guest.tick=setInterval(()=>{if(!guest.on)return;if(liveUI)guestRender();else guestTickNow();},1000);
+      guest.tick=setInterval(()=>{if(!guest.on)return;if(liveUI)guestRender();else guestTickNow();
+        // Check sooner while every quote has expired, as the signed-in board does.
+        if(guest.loaded&&!guest.error&&Date.now()-guest.loadedAt>=1500&&guest.rows.every(r=>['YES','NO'].some(side=>Date.parse(r.quotes[side].quote_expires_at)<=Date.now())))guestLoad();},1000);
       guestLoad();
     }
     function guestRender(){
@@ -1482,7 +1488,7 @@ window.SubwayLivePreview = {
       }
       const shown=rows.filter(r=>(guest.route==='ALL'||r.route===guest.route)&&(guest.type==='All Types'||r.type===guest.type)&&marketMatchesSearch(r,guest.search));
       if(liveUI){
-        const canTrade=r=>!guest.error&&r.current!==false&&['YES','NO'].every(side=>Date.parse(r.quotes[side].quote_expires_at)>Date.now());
+        const canTrade=r=>!guest.error&&steady(r,Date.now());
         liveUI.renderBoard(host,document.getElementById('boardFeatured'),{rows:shown,now:Date.now(),canTrade,marketHref,openPage:openMarketPage,open:(id,side)=>{const r=guestRows().find(x=>x.market_id===id);if(r&&canTrade(r))guestOpen(r,side);}});
         const active=shown.filter(canTrade).length,status=document.getElementById('guestStatus');if(status)status.textContent=guest.error||(active?active+' live markets'+(shown.length>active?' · '+(shown.length-active)+' updating odds':''):'Checking for fresh quotes...');renderGuestPass();guestSheetSync();return;
       }
