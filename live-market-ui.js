@@ -8,7 +8,6 @@
   'use strict';
 
   const sides = ['YES', 'NO'];
-  const colors = { YES: '#71d8a8', NO: '#ef9298' };
   const secondsLeft = (row, now) => Math.max(0, Math.ceil((Date.parse(row.lock_at) - now) / 1000));
   const lockLabel = (row, now) => {
     const seconds = secondsLeft(row, now);
@@ -26,163 +25,16 @@
     return [...byRoute.values()].sort((a,b) => a.route.localeCompare(b.route, 'en', { numeric: true }));
   }
 
-  function createHistory(limit = 120) {
-    const markets = new Map();
-    return {
-      record(rows, now = Date.now()) {
-        for (const [id, market] of markets) if (market.expires + 30 * 60000 < now) markets.delete(id);
-        for (const row of rows) {
-          const yes = row.quotes?.YES, no = row.quotes?.NO;
-          if (!yes || !no || !sides.every(side => Number.isFinite(row.quotes[side].ask_ppm))) continue;
-          // Only record quotes that are valid when observed. The API does not expose prior quotes.
-          if (sides.some(side => Date.parse(row.quotes[side].quote_expires_at) <= now)) continue;
-          const market = markets.get(row.market_id) || { expires: Date.parse(row.lock_at), points: [] };
-          const last = market.points.at(-1), key = `${yes.quote_id}/${no.quote_id}`;
-          if (last?.key !== key) {
-            market.points.push({ key, time: now, YES: yes.ask_ppm / 10000, NO: no.ask_ppm / 10000 });
-            if (market.points.length > limit) market.points.shift();
-          }
-          market.expires = Date.parse(row.lock_at);
-          markets.set(row.market_id, market);
-        }
-      },
-      get(id) { return markets.get(id)?.points || []; }
-    };
+  // What to do with a punched ticket when its quote may have expired: 'wait' for the next one, 'buy' at the agreed price
+  // or better, or 'ask' the player first because the price went up.
+  function quoteAction(agreedPpm, quote, now) {
+    if (!quote || !Number.isInteger(quote.ask_ppm) || !(Date.parse(quote.quote_expires_at) > now)) return 'wait';
+    return quote.ask_ppm <= agreedPpm ? 'buy' : 'ask';
   }
 
-  function sampleHistory(marketId, firstQuote) {
-    let seed = 2166136261;
-    for (const character of marketId) seed = Math.imul(seed ^ character.codePointAt(0), 16777619);
-    const next = () => {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      return seed / 2 ** 32;
-    };
-    const midpoint = (firstQuote.YES + 100 - firstQuote.NO) / 2;
-    const scale = Math.min(13, 3 + Math.min(midpoint, 100 - midpoint) * .34);
-    const range = scale * 1.45;
-    const price = value => Math.round(Math.max(.1, Math.min(99.9, value)) * 10) / 10;
-    let time = firstQuote.time, move = 0, drift = 0, spread = 0;
-    const points = Array.from({ length: 42 }, (_, index) => {
-      time -= 2000 + Math.round(next() * 7600);
-      if (index % 6 === 0) drift = (next() - .5) * scale * .58;
-      const activity = next();
-      if (activity > .19) {
-        const change = drift + (next() - .5) * scale * (activity > .87 ? .9 : .55) - move * .1;
-        move = Math.max(-range, Math.min(range, move + Math.max(-5, Math.min(5, change))));
-        spread = (next() - .5) * .6;
-      }
-      return { key: `sample-${index}`, time, YES: price(firstQuote.YES + move + spread), NO: price(firstQuote.NO - move + spread), simulated: true };
-    });
-    return points.reverse();
-  }
-
-  function create({ safe, fmt, badge, routeColors, time, simulateHistory = false }) {
-    const history = createHistory();
+  function create({ safe, fmt, badge, routeColors, time }) {
     const marketContext = typeof window === 'undefined' ? null : window.SubwayMarketContext?.create({ safe });
-    const samples = new WeakMap();
-    const chartState = new WeakMap();
     const carousels = new WeakMap();
-    const chartWindow = new ResizeObserver(entries => {
-      for (const entry of entries) if (entry.target.isConnected) draw(entry.target);
-      else chartWindow.unobserve(entry.target);
-    });
-    const clock = at => new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit', timeZone: 'America/New_York' });
-
-    function chartPoints(marketId) {
-      const observed = history.get(marketId), first = observed[0];
-      if (!simulateHistory || !first) return observed;
-      if (!samples.has(first)) samples.set(first, sampleHistory(marketId, first));
-      return [...samples.get(first), ...observed];
-    }
-
-    function chartMarkup(row) {
-      const source = simulateHistory ? 'Simulated history' : 'Observed this session';
-      const description = simulateHistory ? 'Simulated YES and NO price history with observed quotes at the end' : 'YES and NO quoted prices over time';
-      return `<div class="lr-chart" data-quote-chart="${safe(row.market_id)}"><div class="lr-chart-heading"><strong>Price history</strong><span${simulateHistory ? ' class="lr-chart-simulated"' : ''}>${source}</span></div><div class="lr-chart-plot"><canvas aria-label="${description}" role="img"></canvas><div class="lr-chart-tooltip" hidden></div></div><div class="lr-chart-legend"><span class="lr-legend-yes"><i></i> YES <b data-chart-price="YES">${fmt(row.quotes.YES.ask_ppm)}</b></span><span class="lr-legend-no"><i></i> NO <b data-chart-price="NO">${fmt(row.quotes.NO.ask_ppm)}</b></span><span class="lr-chart-note" data-chart-note></span></div></div>`;
-    }
-
-    function draw(canvas, point = null) {
-      const chart = canvas.closest('[data-quote-chart]');
-      if (!chart) return;
-      const points = chartPoints(chart.dataset.quoteChart), width = canvas.clientWidth, height = canvas.clientHeight;
-      if (!width || !height) return;
-      const scale = window.devicePixelRatio || 1, left = 7, right = 39, top = 12, bottom = 24;
-      canvas.width = Math.round(width * scale); canvas.height = Math.round(height * scale);
-      const ctx = canvas.getContext('2d'); ctx.scale(scale, scale);
-      const last = points.at(-1), first = points[0];
-      const minTime = first?.time || 0, spread = Math.max(1, (last?.time || 0) - minTime);
-      const x = item => points.length < 2 ? width - right : left + (width - right - left) * (item.time - minTime) / spread;
-      const y = price => top + (height - top - bottom) * (1 - price / 100);
-      ctx.font = '11px Instrument Sans, Arial, sans-serif'; ctx.textBaseline = 'middle';
-      for (const price of [0, 25, 50, 75, 100]) {
-        ctx.strokeStyle = '#ffffff13'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(left, y(price)); ctx.lineTo(width - right, y(price)); ctx.stroke();
-        ctx.fillStyle = '#a2a8b2'; ctx.fillText(`${price}%`, width - right + 6, y(price));
-      }
-      if (!last) return;
-      const firstObserved = points.findIndex(item => !item.simulated);
-      const sample = firstObserved > 0 ? points.slice(0, firstObserved + 1) : [];
-      const observed = sample.length ? points.slice(firstObserved) : points;
-      function trace(series, side, stepped) {
-        ctx.beginPath();
-        ctx.moveTo(x(series[0]), y(series[0][side]));
-        for (let index = 1; index < series.length; index++) {
-          const item = series[index];
-          if (stepped) ctx.lineTo(x(item), y(series[index - 1][side]));
-          ctx.lineTo(x(item), y(item[side]));
-        }
-      }
-      for (const side of sides) {
-        ctx.strokeStyle = colors[side]; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-        if (sample.length) {
-          const baseline = height - bottom;
-          const fill = ctx.createLinearGradient(0, top, 0, baseline);
-          fill.addColorStop(0, `${colors[side]}23`); fill.addColorStop(1, `${colors[side]}04`);
-          trace(sample, side, true);
-          ctx.lineTo(x(sample.at(-1)), baseline); ctx.lineTo(x(sample[0]), baseline); ctx.closePath();
-          ctx.fillStyle = fill; ctx.fill();
-          ctx.lineWidth = 1.65; ctx.globalAlpha = .84;
-          trace(sample, side, true); ctx.stroke();
-          ctx.globalAlpha = 1;
-        }
-        ctx.lineWidth = 2.1;
-        trace(observed, side, simulateHistory); ctx.stroke();
-        const current = point || last;
-        ctx.fillStyle = colors[side]; ctx.beginPath(); ctx.arc(x(current), y(current[side]), 3.6, 0, Math.PI * 2); ctx.fill();
-      }
-      if (point) { ctx.strokeStyle = '#ffffff55'; ctx.lineWidth = 1; ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.moveTo(x(point), top); ctx.lineTo(x(point), height - bottom); ctx.stroke(); ctx.setLineDash([]); }
-      ctx.fillStyle = '#a2a8b2'; ctx.textBaseline = 'alphabetic';
-      if (points.length > 1) ctx.fillText(clock(first.time), left, height - 4);
-      ctx.textAlign = 'right'; ctx.fillText(clock(last.time), width - right, height - 4);
-      chartState.set(canvas, { points, x, y, width, lastKey: last.key });
-    }
-
-    function syncChart(chart, row) {
-      if (!chart || !row) return;
-      const canvas = chart.querySelector('canvas'), tooltip = chart.querySelector('.lr-chart-tooltip');
-      for (const side of sides) chart.querySelector(`[data-chart-price="${side}"]`).textContent = fmt(row.quotes[side].ask_ppm);
-      const points = chartPoints(row.market_id);
-      chart.querySelector('[data-chart-note]').textContent = simulateHistory && points.length ? 'Latest quotes · ET' : points.length < 2 ? 'Waiting for the next quote' : `${points.length} quote updates · ET`;
-      const prev = chartState.get(canvas);
-      if (!prev || prev.points.length !== points.length || prev.lastKey !== points.at(-1)?.key) {
-        draw(canvas);
-        if (chartState.has(canvas)) chartState.get(canvas).lastKey = points.at(-1)?.key;
-      }
-      if (!canvas.onpointermove) {
-        chartWindow.observe(canvas);
-        canvas.onpointermove = event => {
-          const data = chartState.get(canvas); if (!data?.points.length) return;
-          const relativeX = event.clientX - canvas.getBoundingClientRect().left;
-          const selected = data.points.reduce((best, item) => Math.abs(data.x(item) - relativeX) < Math.abs(data.x(best) - relativeX) ? item : best);
-          draw(canvas, selected);
-          const label = simulateHistory ? (selected.simulated ? 'Simulated · ' : 'Observed · ') : '';
-          tooltip.textContent = `${label}${clock(selected.time)} · YES ${selected.YES.toFixed(1)}% · NO ${selected.NO.toFixed(1)}%`;
-          tooltip.hidden = false;
-          tooltip.style.left = `${Math.max(0, Math.min(data.width - tooltip.offsetWidth - 5, data.x(selected) - 85))}px`;
-        };
-        canvas.onpointerleave = () => { tooltip.hidden = true; draw(canvas); };
-      }
-    }
-
     const freshLabel = (row, now, canTrade) => !canTrade(row) ? 'Updating odds' : secondsLeft(row, now) <= 120 ? 'Closing soon' : 'Live';
     function setStatus(el, row, now, canTrade) {
       const status = freshLabel(row, now, canTrade);
@@ -220,7 +72,7 @@
     function syncHero(panel, row, now, canTrade, open) {
       let hero = panel.firstElementChild;
       if (hero?.dataset.market !== row.market_id) {
-        panel.innerHTML = `<article class="lr-spotlight" data-market="${safe(row.market_id)}" style="--route:${routeColors[row.route] || '#657181'}"><div class="lr-spotlight-copy"><div class="lr-spotlight-status"><span class="lr-status"><i></i><span></span></span><strong data-hero-lock></strong></div><div class="lr-spotlight-title">${badge(row.route)}<div><p data-hero-meta></p><button class="lr-title" type="button"></button></div></div><div class="lr-spotlight-quote"><strong data-hero-price></strong><span>YES price</span><span class="lr-deadline" data-hero-deadline></span></div>${prices()}</div>${chartMarkup(row)}</article>`;
+        panel.innerHTML = `<article class="lr-spotlight" data-market="${safe(row.market_id)}" style="--route:${routeColors[row.route] || '#657181'}"><div class="lr-spotlight-copy"><div class="lr-spotlight-status"><span class="lr-status"><i></i><span></span></span><strong data-hero-lock></strong></div><div class="lr-spotlight-title">${badge(row.route)}<div><p data-hero-meta></p><button class="lr-title" type="button"></button></div></div></div><div class="lr-spotlight-trade"><div class="lr-spotlight-quote"><strong data-hero-price></strong><span>YES price</span><span class="lr-deadline" data-hero-deadline></span></div>${prices()}</div></article>`;
         hero = panel.firstElementChild; wireCard(hero, row.market_id, open);
       }
       marketTitle(hero.querySelector('.lr-title'), row);
@@ -229,7 +81,7 @@
       hero.querySelector('[data-hero-meta]').textContent = [row.direction, row.type].filter(Boolean).join(' · ');
       hero.querySelector('[data-hero-price]').textContent = fmt(row.quotes.YES.ask_ppm);
       hero.querySelector('[data-hero-deadline]').textContent = row.outcome_deadline ? `Arrive by ${time(row.outcome_deadline)} ET` : '';
-      setStatus(hero.querySelector('.lr-status'), row, now, canTrade); updatePrices(hero, row, canTrade); syncChart(hero.querySelector('.lr-chart'), row);
+      setStatus(hero.querySelector('.lr-status'), row, now, canTrade); updatePrices(hero, row, canTrade);
     }
 
     function syncCarousel(view) {
@@ -491,7 +343,7 @@
       ticket.innerHTML = '<h2>Prediction ticket</h2>';
       for (const child of [...modal.children]) {
         if (child.classList.contains('modal-head')) continue;
-        if (child.classList.contains('market-line')) { market.append(child); market.insertAdjacentHTML('beforeend',chartMarkup(row)); }
+        if (child.classList.contains('market-line')) market.append(child);
         else if (child.matches('.stats-booth, .market-rules')) market.append(child);
         else ticket.append(child);
       }
@@ -523,7 +375,6 @@
         layout.classList.add('has-market-context');
         layout.append(notes);
       }
-      syncChart(market.querySelector('.lr-chart'), row);
       if(!page && focusTicket && matchMedia('(max-width: 750px)').matches){
         requestAnimationFrame(()=>{if(!modal.isConnected)return;ticket.querySelector('.selected[data-side],.selected[data-gside]')?.focus({preventScroll:true});modal.scrollTo({top:ticket.getBoundingClientRect().top-modal.getBoundingClientRect().top+modal.scrollTop-54,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});});
       }
@@ -542,11 +393,10 @@
       document.body.append(notice); setTimeout(() => notice.remove(), 2300);
     }
 
-    return { record: (rows, now) => history.record(rows, now), renderBoard, decorateDetail, showReward, syncTicketSummary, enhanceCommuteMap, focusCommuteStop, updateCommuteTrains,
+    return { renderBoard, decorateDetail, showReward, syncTicketSummary, enhanceCommuteMap, focusCommuteStop, updateCommuteTrains,
       syncDetail(host,row){
-        syncChart(host?.querySelector('.lr-chart'),row);
         marketContext?.refresh(host?.querySelector('.lr-market-context'));
       } };
   }
-  return { create, createHistory, sampleHistory, closingMarket, featuredRoutes, wrap, lockLabel, secondsLeft };
+  return { create, quoteAction, closingMarket, featuredRoutes, wrap, lockLabel, secondsLeft };
 });

@@ -3,7 +3,7 @@ window.SubwayLivePreview = {
   start() {
     const productionHost=location.hostname==='subwayexchange.com'||location.hostname==='www.subwayexchange.com';
     if (!productionHost && new URLSearchParams(location.search).get('practice') === '1') return false;
-    // The test account and its illustrative chart history are available only in local previews.
+    // The test account is available only in local previews.
     const localTest=['localhost','127.0.0.1'].includes(location.hostname)&&new URLSearchParams(location.search).get('test')==='1';
     const main = document.getElementById('main');
     const url = 'https://jxymdjkzbjntfbbyjdfa.supabase.co';
@@ -278,7 +278,7 @@ window.SubwayLivePreview = {
           if(guestEnabled&&!data.session&&!confirmation.attempt&&!pending.crew&&!pending.ref){guestView();return;}
           signInView(confirmation.attempt?confirmationMessage(confirmation.error):data.session?'Please verify your email before signing in.':'');
         }
-      }catch(e){main.innerHTML='<div class="notice" role="status">Unable to restore authentication. Check your connection and retry. Your saved session has not been deliberately cleared.</div><button class="btn fill" id="retryAuth">Retry</button>';document.getElementById('retryAuth').onclick=()=>location.reload();}
+      }catch(e){window.sxLog?.problem('request_failed','Sign-in could not start');main.innerHTML='<div class="notice" role="status">Unable to restore authentication. Check your connection and retry. Your saved session has not been deliberately cleared.</div><button class="btn fill" id="retryAuth">Retry</button>';document.getElementById('retryAuth').onclick=()=>location.reload();}
     }
     // --- Interstitials: first-visit welcome, first-login "how it works" ---
     const sxGet=k=>{try{return localStorage.getItem(k);}catch{return null;}};
@@ -336,11 +336,12 @@ window.SubwayLivePreview = {
       .sx-nomoney{border:1px solid #bb9b62;background:#342c24;color:#ffe6b5;border-radius:12px;padding:10px 12px;margin:0 0 14px;font-size:14px;line-height:1.35}`;
     document.head.appendChild(sxStyle);
     // Safety net: a yellow fill that is not being dragged, not finishing and not waiting on a purchase must never stay on screen.
-    setInterval(()=>{const f=document.getElementById('swipeProgress'),w=window.__sxSwipe;if(!f||f.style.opacity!=='1')return;if(state.purchaseBusy||(w&&(w.active||Date.now()<w.until)))return;f.style.transition='height .18s ease,opacity .18s ease';f.style.opacity='0';f.style.height='0';f.innerHTML='';dlog('sweep');},700);
+    setInterval(()=>{const f=document.getElementById('swipeProgress'),w=window.__sxSwipe;if(!f||f.style.opacity!=='1')return;if(state.purchaseBusy||state.purchase?.waiting||(w&&(w.active||Date.now()<w.until)))return;f.style.transition='height .18s ease,opacity .18s ease';f.style.opacity='0';f.style.height='0';f.innerHTML='';dlog('sweep');},700);
     showWelcome();
     function renderShell(){
+      if(!state.rows.length){state.rows=rememberedMarkets();state.board=new Map(state.rows.map(r=>[r.market_id,r]));}
       main.removeAttribute('data-account-page');
-      main.innerHTML='<div class="pagehead"><div><h1>Lines</h1><p id="liveUser"></p></div></div><div class="ticker"><span>\u25cf <strong>LIVE MTA DATA</strong> \u00b7 Virtual Tokens</span></div><section class="shell-section"><div class="section-label"><h2>Choose Your Line</h2><span class="dashes"></span></div><div class="routebar"><span class="roundel" style="--bg:#00933C;--fg:white">6</span></div><div class="chiprow"><span class="chip is-on">Next Train</span></div></section><section class="shell-section"><div class="section-label"><h2>Available Markets</h2><span class="dashes"></span><button id="liveRefresh" class="tiny-action">Refresh</button></div><p id="liveStatus" role="status">Loading live markets\u2026</p><div id="liveCards" class="cards"></div><p class="fineprint">Virtual Tokens only. Independent of the MTA. Arrival evidence is evaluated using provisional rules.</p></section>';
+      main.innerHTML='<div class="pagehead"><div><h1>Markets</h1><p id="liveUser"></p></div></div><div class="ticker"><span>\u25cf <strong>LIVE MTA DATA</strong> \u00b7 Virtual Tokens</span></div><section class="shell-section"><div class="section-label"><h2>Choose Your Line</h2><span class="dashes"></span></div><div class="routebar"><span class="roundel" style="--bg:#00933C;--fg:white">6</span></div><div class="chiprow"><span class="chip is-on">Next Train</span></div></section><section class="shell-section"><div class="section-label"><h2>Available Markets</h2><span class="dashes"></span><button id="liveRefresh" class="tiny-action">Refresh</button></div><p id="liveStatus" role="status">Loading live markets\u2026</p><div id="liveCards" class="cards"></div><p class="fineprint">Virtual Tokens only. Independent of the MTA. Arrival evidence is evaluated using provisional rules.</p></section>';
       setChrome('in');const signOut=document.getElementById('liveLogout');if(signOut)signOut.hidden=false;
       document.getElementById('liveRefresh').onclick=()=>refresh();
       const sections=[...main.querySelectorAll('section.shell-section')];
@@ -349,7 +350,7 @@ window.SubwayLivePreview = {
       portfolio.id='livePortfolio';portfolio.className='shell-section';portfolio.hidden=true;
       main.appendChild(portfolio);
       const nav=document.querySelector('.sticky-nav');nav.hidden=false;
-      document.getElementById('bottomNav').innerHTML='<button class="navitem is-on" id="liveLinesNav" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 18V6a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v12H5ZM5 11h14M8 16h2m4 0h2M7 21l2-3m8 3-2-3"/></svg><span>Lines</span></button><button class="navitem" id="livePortfolioNav" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="15" rx="3"/><path d="M3 10h18m-12-4V4h6v2m-4 9h4"/></svg><span>Portfolio</span></button>';
+      document.getElementById('bottomNav').innerHTML='<button class="navitem is-on" id="liveLinesNav" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 18V6a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v12H5ZM5 11h14M8 16h2m4 0h2M7 21l2-3m8 3-2-3"/></svg><span>Markets</span></button><button class="navitem" id="livePortfolioNav" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="15" rx="3"/><path d="M3 10h18m-12-4V4h6v2m-4 9h4"/></svg><span>Portfolio</span></button>';
       document.getElementById('liveLinesNav').onclick=()=>switchTab('lines');
       document.getElementById('livePortfolioNav').onclick=()=>switchTab('portfolio');
       const me=document.createElement('section');me.id='liveMe';me.hidden=true;main.appendChild(me);
@@ -388,6 +389,21 @@ window.SubwayLivePreview = {
       return state.error?[]:state.rows.filter(r=>lineConfig.get(r.route)?.enabled===true&&Date.parse(r.lock_at)>now&&r.quotes.YES&&r.quotes.NO&&['YES','NO'].every(side=>Date.parse(r.quotes[side].quote_expires_at)+30000>now));
     }
     const tradable=r=>['YES','NO'].every(side=>Date.parse(r.quotes[side].quote_expires_at)>Date.now()+state.offset);
+    // Quotes are replaced in batches about every 30 s, with a few seconds between batches. Keep the last odds on the board
+    // through that gap. Buying still needs an unexpired quote: the ticket checks that separately.
+    const QUOTE_GAP_MS=15000;
+    const steady=(r,now)=>r.current!==false||now-(r.seen||0)<QUOTE_GAP_MS;
+    // The last markets seen in this tab. Opening a market shows these prices at once while the next ones load.
+    const MARKET_CACHE='sx_last_markets_v1';
+    function rememberMarkets(rows){try{sessionStorage.setItem(MARKET_CACHE,JSON.stringify({at:Date.now(),rows,lines:[...lineConfig.values()]}));}catch{}}
+    function rememberedMarkets(){
+      try{
+        const saved=JSON.parse(sessionStorage.getItem(MARKET_CACHE));
+        if(!saved||!Array.isArray(saved.rows)||!(Math.abs(Date.now()-saved.at)<45000))return [];
+        if(!lineConfig.size)applyLineConfig({lines:saved.lines});
+        return saved.rows.map(r=>({...r,current:false}));
+      }catch{return [];}
+    }
     function renderRows(){
       if(restored)return renderClassicRows();
       if(!state.token||!document.getElementById('liveCards')||state.tab!=='lines')return;
@@ -404,7 +420,7 @@ window.SubwayLivePreview = {
       const grouped=new Map(),invalid=new Set();
       for(const q of raw){
         const r=q.rule_snapshot||{};
-        if(!['test','p5_beta'].includes(r.environment)||!Object.hasOwn(routeColors,r.route_id)||r.route_id==='ALL'||!r.research_market_id||!['YES','NO'].includes(q.side)||!Number.isInteger(q.ask_ppm)||q.ask_ppm<1||q.ask_ppm>999999||!q.quote_id||!q.market_id||!Number.isFinite(Date.parse(q.quote_expires_at))||!Number.isFinite(Date.parse(q.lock_at)))continue;
+        if(!['test','p5_beta','lt_beta'].includes(r.environment)||!Object.hasOwn(routeColors,r.route_id)||r.route_id==='ALL'||!r.research_market_id||!['YES','NO'].includes(q.side)||!Number.isInteger(q.ask_ppm)||q.ask_ppm<1||q.ask_ppm>999999||!q.quote_id||!q.market_id||!Number.isFinite(Date.parse(q.quote_expires_at))||!Number.isFinite(Date.parse(q.lock_at)))continue;
         const originalCode=r.market_type||'NEXT_TRAIN',currentCode=q.current_market_type??originalCode;
         if(currentCode!==originalCode&&!(originalCode==='UPCOMING_TRAIN'&&currentCode==='NEXT_TRAIN')){invalid.add(q.market_id);continue;}
         const next={market_id:q.market_id,question:r.question||q.market_name,station:r.station_name,direction:r.direction,route:r.route_id,stop:r.stop_id,type:typeLabel(currentCode),originalType:typeLabel(originalCode),lock_at:q.lock_at,outcome_deadline:q.outcome_deadline,quotes:{}};
@@ -440,6 +456,34 @@ window.SubwayLivePreview = {
       const current=visibleRows().find(r=>r.market_id===p.market.market_id)?.quotes[p.side];
       return !state.error&&current?.quote_id===p.quote.quote_id&&Date.parse(p.quote.quote_expires_at)>now&&Number.isInteger(p.stake)&&p.stake>=10&&p.stake<=250&&p.stake*100<=Number(state.player?.available_minor);
     }
+    // True while the player may carry on with a ticket, even for the few seconds when the last quote has expired and the
+    // next has not arrived. Nothing is bought on an expired quote: punchTicket waits for the next one.
+    function canPunch(p){
+      if(!p.quote)return false;
+      const row=visibleRows().find(r=>r.market_id===p.market.market_id);
+      return !state.error&&!!row?.quotes[p.side]&&steady(row,Date.now()+state.offset)&&Number.isInteger(p.stake)&&p.stake>=10&&p.stake<=250&&p.stake*100<=Number(state.player?.available_minor);
+    }
+    const PUNCH_WAIT_MS=12000;
+    function punchTicket(p){
+      if(state.purchase!==p||state.purchaseBusy||p.uncertain||p.failure||p.waiting||!canPunch(p))return;
+      if(purchaseValid(p)){submitPurchase();return;}
+      p.waiting={ask:p.quote.ask_ppm,until:Date.now()+PUNCH_WAIT_MS};
+      setPunching(true);updateClassic();
+      if(p.waiting)refresh();
+    }
+    function settlePunch(p,row){
+      const q=row?.quotes[p.side],action=window.SubwayMarketUI.quoteAction(p.waiting.ask,q,Date.now()+state.offset);
+      if(action==='wait'){
+        if(Date.now()<p.waiting.until)return;
+        p.waiting=null;resetFill();p.failure='No new price arrived. No Tokens deducted. Please try again.';
+        setTimeout(()=>{if(state.purchase===p&&p.failure&&!state.purchaseBusy){p.failure='';updateClassic();}},2500);
+        return;
+      }
+      const agreed=p.waiting.ask;p.waiting=null;
+      if(action==='ask'){priceOffer(p,q);return;}
+      p.improved=q.ask_ppm<agreed;p.quote=q;p.market=row;p.key=crypto.randomUUID();
+      submitPurchase();if(!state.purchaseBusy)resetFill();
+    }
     function updatePurchase(){
       if(restored)return updateClassic();
       const p=state.purchase;if(!p||!document.getElementById('livePunch'))return;
@@ -463,7 +507,7 @@ window.SubwayLivePreview = {
     function completePurchase(id,p,gen){
       state.purchaseBusy=false;p.uncertain=false;closePurchase();resetFill();if(restored)showClassicTrain(p.market.route);
       if(state.settlementSeen)state.settlementSeen.set(id,'OPEN');
-      showToast('Ticket punched! '+p.side+' | '+tokens(p.stake*100));
+      showToast('Ticket punched! '+p.side+(p.improved?' at a better price, '+fmt(p.quote.ask_ppm):'')+' | '+tokens(p.stake*100));
       // Update the Token count right away from what we know; do heavy re-renders after the train finishes.
       const prior=Number(state.player?.available_minor);
       if(Number.isFinite(prior))document.getElementById('headerBalance').textContent=((prior-p.stake*100)/100).toLocaleString('en-US',{maximumFractionDigits:0});
@@ -509,15 +553,16 @@ window.SubwayLivePreview = {
         if(state.tab!=='lines')return;
         state.player=players[0];
         applyLineConfig(config);
-        {const nowMs=Date.now()+state.offset,fresh=groupMarkets(rows),ids=new Set(fresh.map(r=>r.market_id));liveUI?.record(fresh,nowMs);for(const r of fresh){r.seen=nowMs;r.current=true;}
+        {const nowMs=Date.now()+state.offset,fresh=groupMarkets(rows),ids=new Set(fresh.map(r=>r.market_id));for(const r of fresh){r.seen=nowMs;r.current=true;}
           for(const r of state.rows)if(!ids.has(r.market_id)&&Date.parse(r.lock_at)>nowMs&&nowMs-(r.seen||0)<45000)fresh.push({...r,current:false});
-          state.rows=fresh;}
+          state.rows=fresh;rememberMarkets(fresh);window.sxLog?.board(true,fresh);}
         state.board=new Map(state.rows.map(r=>[r.market_id,r]));
         state.updated=new Date(Date.now()+state.offset).toISOString();state.error='';
         document.getElementById('liveUser').textContent=state.player.username+' \u00b7 Beta';
         document.getElementById('headerBalance').textContent=(Number(state.player.available_minor)/100).toLocaleString('en-US',{maximumFractionDigits:0});
       }catch(e){
         if(gen!==state.generation)return;
+        window.sxLog?.board(false);
         if(e.status===401){state.error='Session temporarily unavailable. Reconnecting...';return;}
         state.error='Live data unavailable. Retrying automatically.';document.getElementById('headerBalance').textContent='\u2014';
       }finally{if(gen===state.generation){state.busy=false;renderRows();}}
@@ -546,7 +591,7 @@ window.SubwayLivePreview = {
       main.toggleAttribute('data-account-page',tab!=='lines');
       document.querySelectorAll('[data-lr-tab]').forEach(button=>button.setAttribute('aria-current',button.dataset.lrTab===tab?'page':'false'));
       scrollTop(same);
-      main.querySelector('.pagehead h1').textContent=({lines:'Lines',portfolio:'Portfolio',me:'Me',crew:'Crew',ranks:'Ranks'})[tab];
+      main.querySelector('.pagehead h1').textContent=({lines:'Markets',portfolio:'Portfolio',me:'Me',crew:'Crew',ranks:'Ranks'})[tab];
       main.querySelectorAll('[data-live-lines]').forEach(el=>el.hidden=tab!=='lines');
       main.querySelector('.ticker').hidden=tab!=='lines';
       document.getElementById('livePortfolio').hidden=tab!=='portfolio';document.getElementById('liveMe').hidden=tab!=='me';document.getElementById('liveCrew').hidden=tab!=='crew';document.getElementById('liveRanks').hidden=tab!=='ranks';
@@ -652,7 +697,7 @@ window.SubwayLivePreview = {
         const r=state.board.get(t.market_id), countdown=!done&&r&&status==='AWAITING'&&Date.parse(r.lock_at)>Date.now()?` \u00b7 Locks in ${lockText(r)}`:'';
         return `<div class="ticket" data-ticket="${id}"><div class="ticket-top">${classicBullet(t.route_id||'S','small')}<div class="txt"><h3>${question} \u00b7 <span class="pick-side">${safe(t.side)}</span></h3><p>${safe(t.station_name||'Subway market')} \u00b7 Risked ${cash(minor(t.stake_minor))}${countdown}</p></div><div class="right"><span class="badge ${badge}">${safe(status)}${t.status==='WON'?' <span style="color:#FFCB23">\u2605</span>':''}</span>${done?`<strong class="${tone(t.net_minor)}" style="margin-top:6px">${signedCash(t.net_minor)}</strong>`:''}</div></div><button class="ticket-expand" data-expand-ticket="${id}" aria-expanded="${expanded}">${expanded?'\u25be':'\u25b8'} Ticket Details</button>${expanded?`<div class="ticket-detail"><p>${question}</p>${detail('Your pick',safe(t.side)+' \u00b7 '+safe(fmt(t.ask_ppm)))}${detail('Risked',cash(minor(t.stake_minor)))}${detail(done?'Net':'Potential profit',signedCash(done?t.net_minor:minor(t.gross_win_minor)-minor(t.stake_minor)),done?tone(t.net_minor):'')}${detail(done?'Returned':'Potential return',cash(minor(done?t.returned_minor:t.gross_win_minor)))}${detail('Accepted',safe(dateTime(t.accepted_at)))}${done?detail('Closed',safe(dateTime(t.closed_at)))+`<details class="history-explain" data-evidence="${id}" ${ev?'open':''}><summary>How Was This Decided?</summary>${ticketEvidence(t)}</details>`:`<div class="notice">${status==='VERIFYING'?'Checking MTA arrival evidence.':status==='LOCKED'?'Market locked. Waiting for the result.':status==='SUSPENDED'?'Trading is temporarily paused. Your existing prediction remains active.':'Awaiting event lock.'} Results settle automatically when evidence is evaluated. Cash-out is not yet available.</div>`}${detail('Ticket #',safe(ticketRef(t.ticket_id)))}</div>`:''}</div>`;
       };
-      const markup=`<div class="summary-grid"><div class="summary-box"><small>Portfolio Value*</small><strong>${ready?cash(balance+risk):'\u2014'}</strong></div><div class="summary-box"><small>Available</small><strong>${cash(balance)}</strong></div><div class="summary-box"><small>At Risk</small><strong>${ready?cash(risk):'\u2014'}</strong></div></div><p class="intro-note">*Unresolved tickets are valued at their original stake, not a cash-out quote.</p><div class="segment tx-tabs" style="margin-top:18px"><button id="liveActive" class="${state.portfolioTab==='active'?'is-on':''}" aria-pressed="${state.portfolioTab==='active'}">Open &amp; Waiting${ready?' ('+active.length+')':''}</button><button id="liveHistory" class="${state.portfolioTab==='history'?'is-on':''}" aria-pressed="${state.portfolioTab==='history'}">History${ready?' ('+history.length+')':''}</button><button id="liveTransactions" class="${state.portfolioTab==='transactions'?'is-on':''}" aria-pressed="${state.portfolioTab==='transactions'}">Transactions</button></div>${state.portfolioTab==='transactions'?transactionMarkup(card):''}${state.portfolioTab!=='transactions'&&state.portfolioError?'<p role="status" class="notice">Portfolio refresh unavailable. Displayed values may be stale.</p>':''}${state.portfolioTab==='transactions'?'':!ready?'<div class="empty" role="status">Loading tickets\u2026</div>':selected.length?selected.map(card).join(''):`<div class="empty"><h3>No Tickets on the Tracks</h3><p>${state.portfolioTab==='active'?'Your next prediction is waiting in Lines.':'Settled and voided tickets will show up here.'}</p><button class="btn" id="exploreMarkets">Explore Markets \u2192</button></div>`}<p class="fineprint">Virtual Tokens only \u00b7 No real money</p>`;
+      const markup=`<div class="summary-grid"><div class="summary-box"><small>Portfolio Value*</small><strong>${ready?cash(balance+risk):'\u2014'}</strong></div><div class="summary-box"><small>Available</small><strong>${cash(balance)}</strong></div><div class="summary-box"><small>At Risk</small><strong>${ready?cash(risk):'\u2014'}</strong></div></div><p class="intro-note">*Unresolved tickets are valued at their original stake, not a cash-out quote.</p><div class="segment tx-tabs" style="margin-top:18px"><button id="liveActive" class="${state.portfolioTab==='active'?'is-on':''}" aria-pressed="${state.portfolioTab==='active'}">Open &amp; Waiting${ready?' ('+active.length+')':''}</button><button id="liveHistory" class="${state.portfolioTab==='history'?'is-on':''}" aria-pressed="${state.portfolioTab==='history'}">History${ready?' ('+history.length+')':''}</button><button id="liveTransactions" class="${state.portfolioTab==='transactions'?'is-on':''}" aria-pressed="${state.portfolioTab==='transactions'}">Transactions</button></div>${state.portfolioTab==='transactions'?transactionMarkup(card):''}${state.portfolioTab!=='transactions'&&state.portfolioError?'<p role="status" class="notice">Portfolio refresh unavailable. Displayed values may be stale.</p>':''}${state.portfolioTab==='transactions'?'':!ready?'<div class="empty" role="status">Loading tickets\u2026</div>':selected.length?selected.map(card).join(''):`<div class="empty"><h3>No Tickets on the Tracks</h3><p>${state.portfolioTab==='active'?'Your next prediction is waiting in Markets.':'Settled and voided tickets will show up here.'}</p><button class="btn" id="exploreMarkets">Explore Markets \u2192</button></div>`}<p class="fineprint">Virtual Tokens only \u00b7 No real money</p>`;
       if(el.dataset.rendered===markup)return;
       const focused=document.activeElement?.closest('[data-expand-ticket]');const focusedId=focused?.dataset.expandTicket;
       el.dataset.rendered=markup;el.innerHTML=markup;
@@ -702,12 +747,12 @@ window.SubwayLivePreview = {
     const marketMatchesSearch=(market,query)=>!query||`${market.question} ${market.station} ${market.direction} ${market.route}`.toLowerCase().includes(query.toLowerCase().trim());
     const typeLabel=t=>t==='NEXT_TRAIN'?'Next Train':t==='UPCOMING_TRAIN'?'Upcoming Train':String(t).toLowerCase().replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
     function availableMarketRows(){
-      // Use the latest successful snapshot; brief quote refreshes do not remove filters.
-      // Quotes still must pass visibleRows() before a prediction can be purchased.
+      // Use the latest successful snapshot; quote refreshes do not remove filters. Same 30 s window as the board
+      // (visibleRows), so a line never drops out of the picker while its cards are still showing.
       const now=Date.now()+state.offset;
       return state.rows.filter(r=>lineConfig.get(r.route)?.enabled===true &&
         Date.parse(r.lock_at)>now && r.quotes.YES && r.quotes.NO &&
-        ['YES','NO'].every(side=>Date.parse(r.quotes[side].quote_expires_at)+6000>now));
+        ['YES','NO'].every(side=>Date.parse(r.quotes[side].quote_expires_at)+30000>now));
     }
     function availableTypes(){return new Set(['All Types',...availableMarketRows().filter(r=>selectedRoute==='ALL'||r.route===selectedRoute).map(r=>r.type)]);}
     function applyLineConfig(config){
@@ -737,7 +782,7 @@ window.SubwayLivePreview = {
       });
     }
     const classicBullet=(r,size='')=>`<span class="roundel ${size}" style="--bg:${routeColors[r]||'#3e526a'};--fg:${['N','Q','R','W'].includes(r)?'#17253a':'#fff'}">${safe(r)}</span>`;
-    const liveUI=document.body.classList.contains('sx-live-redesign')?window.SubwayMarketUI?.create({safe,fmt,badge:classicBullet,routeColors,time,simulateHistory:localTest}):null;
+    const liveUI=document.body.classList.contains('sx-live-redesign')?window.SubwayMarketUI?.create({safe,fmt,badge:classicBullet,routeColors,time}):null;
     const marketPageParams=new URLSearchParams(location.search);
     let marketPageId=liveUI&&restored?marketPageParams.get('market')||'':'';
     const marketPageSide=['YES','NO'].includes(marketPageParams.get('side'))?marketPageParams.get('side'):null;
@@ -775,7 +820,7 @@ window.SubwayLivePreview = {
       if(!row){
         status.hidden=false;
         const loaded=guestMode?guest.loaded:!!state.updated,error=guestMode?guest.error:state.error;
-        status.textContent=error?'Live prices are unavailable. Checking again automatically.':loaded?'This market is closed or no longer available.':'Loading this market…';
+        status.textContent=error?'Live prices are unavailable. Checking again automatically.':loaded&&!rows.length?'Getting the latest odds…':loaded?'This market is closed or no longer available.':'Loading this market…';
         return;
       }
       status.hidden=true;
@@ -826,7 +871,9 @@ window.SubwayLivePreview = {
           .catch(error=>{gtfsDecoder=null;throw error;});
         const [decoder,response]=await Promise.all([gtfsDecoder,fetch(subwayFeedBase+feed,{signal:control.signal,credentials:'omit'})]);
         if(!response.ok)return null;
-        return commuteApi.feedPositions(decoder.decode(new Uint8Array(await response.arrayBuffer())));
+        const message=decoder.decode(new Uint8Array(await response.arrayBuffer()));
+        window.sxLog?.trains(feed,Number(message.header?.timestamp)*1000);
+        return commuteApi.feedPositions(message);
       }catch{return null;}
       finally{clearTimeout(timer);}
     }
@@ -1113,7 +1160,7 @@ window.SubwayLivePreview = {
       const matches=r=>(!commute||onCommute(commute,r))&&(selectedRoute==='ALL'||r.route===selectedRoute)&&(selectedType==='All Types'||r.type===selectedType)&&marketMatchesSearch(r,marketSearch);
       const fresh=new Map(visibleRows().filter(matches).map(r=>[r.market_id,r]));
       if(liveUI){
-        const now=Date.now()+state.offset,display=state.error?availableMarketRows().filter(matches):[...fresh.values()],canTrade=r=>!state.error&&r.current!==false&&tradable(r);
+        const now=Date.now()+state.offset,display=state.error?availableMarketRows().filter(matches):[...fresh.values()],canTrade=r=>!state.error&&steady(r,now);
         const station=commute&&selectedStop?commuteApi.stationName(selectedStop.split(':')[1]):'';
         const commuteLabels=commute?{next:station?'Next at '+station:'Next on your commute',more:station?'Also at this station':'Also on your commute',all:station?'Markets at '+station:'Markets on your commute'}:null;
         liveUI.renderBoard(host,document.getElementById('boardFeatured'),{rows:display,now,canTrade,commute:commuteLabels,marketHref,openPage:openMarketPage,open:(id,side)=>{const current=visibleRows().find(r=>r.market_id===id);if(current&&canTrade(current))openPurchase(current,side);}});
@@ -1178,7 +1225,7 @@ window.SubwayLivePreview = {
       host.querySelectorAll('[data-stake]').forEach(b=>b.onclick=()=>{const wasCustom=p.custom;p.stake=Number(b.dataset.stake);p.custom=false;if(liveUI&&!wasCustom){host.querySelectorAll('[data-stake]').forEach(x=>x.classList.toggle('selected',x===b));updateClassic();}else renderClassicPurchase();});
       const other=document.getElementById('liveOther');if(other)other.onclick=()=>{p.custom=true;p.stake=NaN;renderClassicPurchase();document.getElementById('liveStake')?.focus();};
       const input=document.getElementById('liveStake');if(input)input.oninput=()=>{p.stake=input.value===''?NaN:Number(input.value);updateClassic();};
-      const review=document.getElementById('reviewPick');if(review)review.onclick=()=>{if(purchaseValid(p)){p.stage='slip';renderClassicPurchase();}};
+      const review=document.getElementById('reviewPick');if(review)review.onclick=()=>{if(canPunch(p)){p.stage='slip';renderClassicPurchase();}};
       const edit=document.getElementById('liveEdit');if(edit)edit.onclick=()=>{if(!state.purchaseBusy&&!p.uncertain){p.stage='detail';renderClassicPurchase();}};
       const retry=document.getElementById('liveRetry');if(retry)retry.onclick=()=>submitPurchase(true);
       if(p.stage==='slip')wireClassicSwipe();updateClassic();
@@ -1191,15 +1238,22 @@ window.SubwayLivePreview = {
     function updateClassic(){
       const p=state.purchase;if(!p||p.stage==='missed')return;
       if(!state.purchaseBusy&&!p.uncertain){
-        if(Date.parse(p.market.lock_at)<=Date.now()+state.offset){missedTrain();return;}
+        if(Date.parse(p.market.lock_at)<=Date.now()+state.offset){if(p.waiting){p.waiting=null;resetFill();}missedTrain();return;}
         const r=state.error?null:visibleRows().find(x=>x.market_id===p.market.market_id),q=r?.quotes[p.side];
-        if(p.stage==='offer'){
+        if(p.waiting){settlePunch(p,r);if(state.purchase!==p||state.purchaseBusy||p.stage!=='slip')return;}
+        else if(p.stage==='offer'){
           if(q&&q.ask_ppm!==p.offered.ask_ppm){priceOffer(p,q);return;}
           const b=document.getElementById('acceptPrice');if(b)b.disabled=!q;
           const msg=document.getElementById('offerStatus');if(msg)msg.textContent=q?'':unavailableQuoteMessage(p);return;
         }
-        if(q&&p.quote&&q.ask_ppm!==p.quote.ask_ppm&&!(p.page&&p.stage==='detail')){priceOffer(p,q);return;}
-        if(q&&p.quote&&q.quote_id!==p.quote.quote_id){p.quote=q;p.market=r;p.key=crypto.randomUUID();p.failure='';}
+        // Prices move freely until the player reviews a ticket. After that, a better price is taken and a worse one is asked about.
+        if(!p.waiting&&q&&p.quote&&q.quote_id!==p.quote.quote_id){
+          const moved=q.ask_ppm!==p.quote.ask_ppm,swipe=window.__sxSwipe;
+          if(p.stage==='slip'&&moved&&swipe&&(swipe.active||Date.now()<swipe.until))return; // never swap the ticket mid-swipe
+          if(p.stage==='slip'&&q.ask_ppm>p.quote.ask_ppm){priceOffer(p,q);return;}
+          p.quote=q;p.market=r;p.key=crypto.randomUUID();p.failure='';
+          if(p.stage==='slip'&&moved){renderClassicPurchase();return;}
+        }
         if(r&&p.stage==='detail'){
           for(const b of document.querySelectorAll('#livePurchase [data-side]')){b.querySelector('strong').textContent=fmt(r.quotes[b.dataset.side].ask_ppm);}
           liveUI?.syncDetail(document.getElementById('livePurchase'),r);
@@ -1207,14 +1261,14 @@ window.SubwayLivePreview = {
       }
       const status=document.getElementById('liveQuoteStatus');if(!status)return;
       liveUI?.syncTicketSummary(document.getElementById('livePurchase'),p.side,p.stake);
-      const valid=purchaseValid(p),gross=valid?Math.floor(p.stake*100*1000000/p.quote.ask_ppm+.5):NaN;
-      status.textContent=state.purchaseBusy?'Submitting...':p.uncertain?'Result unknown. Retry the same request.':p.failure||(!p.side?'Choose YES or NO.':!Number.isInteger(p.stake)||p.stake<10||p.stake>250?'Enter 10-250 whole Tokens.':!valid?(p.stake*100>Number(state.player?.available_minor)?'Insufficient Tokens.':unavailableQuoteMessage(p)):'Quote expires '+time(p.quote.quote_expires_at)+' ET');
+      const valid=canPunch(p),gross=valid?Math.floor(p.stake*100*1000000/p.quote.ask_ppm+.5):NaN;
+      status.textContent=state.purchaseBusy?'Submitting...':p.uncertain?'Result unknown. Retry the same request.':p.failure||(!p.side?'Choose YES or NO.':!Number.isInteger(p.stake)||p.stake<10||p.stake>250?'Enter 10-250 whole Tokens.':!valid?(p.stake*100>Number(state.player?.available_minor)?'Insufficient Tokens.':unavailableQuoteMessage(p)):p.waiting?'Getting the latest price…':'');
       for(const [id,v] of [['classicRisk',p.stake*100],['classicReturn',gross],['classicProfit',gross-p.stake*100]]){const el=document.getElementById(id);if(el)el.innerHTML=cash(v);}
       const lock=document.getElementById('classicLock');if(lock)lock.textContent=lockText(p.market);
       for(const b of document.querySelectorAll('#livePurchase [data-side],#livePurchase [data-stake],#liveOther,#liveStake,#liveCancel'))b.disabled=state.purchaseBusy||p.uncertain;
       const review=document.getElementById('reviewPick');if(review)review.disabled=!valid||state.purchaseBusy||!!p.failure;
-      const zone=document.getElementById('swipeZone');if(zone){zone.setAttribute('aria-disabled',String(!valid||state.purchaseBusy||p.uncertain||!!p.failure));zone.tabIndex=valid&&!p.uncertain&&!p.failure&&!state.purchaseBusy?0:-1;}
-      const edit=document.getElementById('liveEdit');if(edit)edit.disabled=state.purchaseBusy||p.uncertain;
+      const zone=document.getElementById('swipeZone');if(zone){zone.setAttribute('aria-disabled',String(!valid||state.purchaseBusy||!!p.waiting||p.uncertain||!!p.failure));zone.tabIndex=valid&&!p.waiting&&!p.uncertain&&!p.failure&&!state.purchaseBusy?0:-1;}
+      const edit=document.getElementById('liveEdit');if(edit)edit.disabled=state.purchaseBusy||!!p.waiting||p.uncertain;
       const retry=document.getElementById('liveRetry');if(retry){retry.hidden=!p.uncertain;retry.disabled=state.purchaseBusy;}
     }
     const isDesktop=()=>matchMedia('(hover: hover) and (pointer: fine)').matches&&window.innerWidth>=720;
@@ -1232,7 +1286,7 @@ window.SubwayLivePreview = {
       const finish=()=>{if(!allowed())return;finishing=true;if(window.__sxSwipe)window.__sxSwipe.until=Date.now()+900;const p=state.purchase;const sec=reduce()?'none':'height .28s ease,left .28s ease,width .28s ease,bottom .28s ease,border-radius .28s ease';fill.style.transition=sec;fill.style.opacity='1';
         if(desk&&box){fill.style.left=box.left+'px';fill.style.width=box.width+'px';fill.style.bottom=(window.innerHeight-box.bottom)+'px';fill.style.height=box.height+'px';fill.style.borderRadius=sheet?getComputedStyle(sheet).borderRadius:'14px';}
         else{fill.style.bottom='0';fill.style.left='0';fill.style.width='100vw';fill.style.height='100dvh';fill.style.borderRadius='0';}
-        setTimeout(()=>{finishing=false;const ok=state.purchase===p&&allowed()&&purchaseValid(p);dlog('finish',ok?'submit':'abort valid='+purchaseValid(p));if(ok){submitPurchase();if(!state.purchaseBusy)reset();}else reset();},reduce()?0:300);};
+        setTimeout(()=>{finishing=false;const ok=state.purchase===p&&allowed()&&canPunch(p);dlog('finish',ok?'submit':'abort');if(ok){punchTicket(p);if(!state.purchaseBusy&&!p.waiting)reset();}else reset();},reduce()?0:300);};
       // Drag handlers live on window while a drag is active, so a release is never missed (even outside the ticket or the window).
       const swipe=window.__sxSwipe=window.__sxSwipe||{active:false,until:0};
       const detach=()=>{window.removeEventListener('pointermove',mv,true);window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',cancel,true);window.removeEventListener('blur',cancel);swipe.active=false;};
@@ -1432,10 +1486,11 @@ window.SubwayLivePreview = {
         if(!guest.on)return;
         if(m.error||c.error||!Array.isArray(m.data))throw Error('bad response');
         applyLineConfig(c.data);
-        const now=Date.now(),fresh=groupMarkets(m.data);liveUI?.record(fresh,now);
+        const now=Date.now(),fresh=groupMarkets(m.data);
         if(liveUI){const ids=new Set(fresh.map(r=>r.market_id));for(const r of fresh){r.seen=now;r.current=true;}for(const r of guest.rows)if(!ids.has(r.market_id)&&Date.parse(r.lock_at)>now&&now-(r.seen||0)<45000)fresh.push({...r,current:false});}
-        guest.rows=fresh;guest.error='';guest.fails=0;guest.loaded=true;
+        guest.rows=fresh;rememberMarkets(fresh);guest.error='';guest.fails=0;guest.loaded=true;guest.loadedAt=Date.now();window.sxLog?.board(true,fresh);
       }catch{
+        window.sxLog?.board(false);
         guest.fails++;guest.error='Live data unavailable. Retrying automatically.';
         if(!guest.loaded&&guest.fails>=2){guest.busy=false;guestExit('');return;}
       }
@@ -1444,7 +1499,7 @@ window.SubwayLivePreview = {
     }
     function guestView(){
       main.removeAttribute('data-account-page');
-      guest.on=true;guest.loaded=false;guest.fails=0;guest.error='';guest.sig='';guest.fsig='';
+      guest.on=true;if(!guest.rows.length)guest.rows=rememberedMarkets();guest.loaded=false;guest.fails=0;guest.error='';guest.sig='';guest.fsig='';
       document.querySelector('.sticky-nav').hidden=true;setChrome('out');
       const so=document.getElementById('liveLogout');if(so)so.hidden=true;
       main.innerHTML='<div class="pagehead"><div><h1>Markets</h1><p>Predict NYC subway arrivals. Always free to play.</p></div><button class="btn secondary guest-login" id="guestLogin" type="button">Log in</button></div><div class="ticker"><span>● <strong>LIVE MTA DATA</strong> · Virtual Tokens</span></div><section class="shell-section filters-section" id="guestFilters"></section><section class="shell-section"><div class="sx-market-tools"><label class="sx-market-search"><span>Search markets</span><input id="guestMarketSearch" class="field" type="search" placeholder="Find a station or train"></label></div><p id="guestStatus" class="fineprint" role="status">Loading live markets...</p><div class="cards" id="guestCards"></div><p class="intro-note">Free to play. Tokens have no cash value.</p></section>';
@@ -1457,7 +1512,9 @@ window.SubwayLivePreview = {
       track('landing_view');
       clearInterval(guest.timer);clearInterval(guest.tick);
       guest.timer=setInterval(guestLoad,6000);
-      guest.tick=setInterval(()=>{if(!guest.on)return;if(liveUI)guestRender();else guestTickNow();},1000);
+      guest.tick=setInterval(()=>{if(!guest.on)return;if(liveUI)guestRender();else guestTickNow();
+        // Check sooner while every quote has expired, as the signed-in board does.
+        if(guest.loaded&&!guest.error&&Date.now()-guest.loadedAt>=1500&&guest.rows.every(r=>['YES','NO'].some(side=>Date.parse(r.quotes[side].quote_expires_at)<=Date.now())))guestLoad();},1000);
       guestLoad();
     }
     function guestRender(){
@@ -1482,7 +1539,7 @@ window.SubwayLivePreview = {
       }
       const shown=rows.filter(r=>(guest.route==='ALL'||r.route===guest.route)&&(guest.type==='All Types'||r.type===guest.type)&&marketMatchesSearch(r,guest.search));
       if(liveUI){
-        const canTrade=r=>!guest.error&&r.current!==false&&['YES','NO'].every(side=>Date.parse(r.quotes[side].quote_expires_at)>Date.now());
+        const canTrade=r=>!guest.error&&steady(r,Date.now());
         liveUI.renderBoard(host,document.getElementById('boardFeatured'),{rows:shown,now:Date.now(),canTrade,marketHref,openPage:openMarketPage,open:(id,side)=>{const r=guestRows().find(x=>x.market_id===id);if(r&&canTrade(r))guestOpen(r,side);}});
         const active=shown.filter(canTrade).length,status=document.getElementById('guestStatus');if(status)status.textContent=guest.error||(active?active+' live markets'+(shown.length>active?' · '+(shown.length-active)+' updating odds':''):'Checking for fresh quotes...');renderGuestPass();guestSheetSync();return;
       }
@@ -1511,6 +1568,18 @@ window.SubwayLivePreview = {
       if(guest.on&&marketPageId)guestRender();
     }
     const guestCurrent=()=>{const p=guest.pick;return p?guestRows().find(r=>r.market_id===p.market.market_id)||null:null;};
+    const guestFresh=r=>r.current!==false&&['YES','NO'].every(side=>Date.parse(r.quotes[side].quote_expires_at)>Date.now());
+    // Like punchTicket: wait out the gap between quotes, then take the same price or better.
+    async function guestQuote(p,side,ask){
+      const until=Date.now()+PUNCH_WAIT_MS;
+      for(;;){
+        if(guest.pick!==p||!guest.on)return 'closed';
+        const r=guestCurrent(),action=window.SubwayMarketUI.quoteAction(ask,r&&!guest.error&&guestFresh(r)?r.quotes[side]:null,Date.now());
+        if(action!=='wait')return action;
+        if(!r||Date.now()>=until)return 'timeout';
+        await new Promise(done=>setTimeout(done,250));
+      }
+    }
     function guestSheetSync(){
       const p=guest.pick;if(!p||p.stage!=='detail')return;
       liveUI?.syncTicketSummary(document.getElementById('guestOverlay'),p.side,p.stake);
@@ -1520,10 +1589,10 @@ window.SubwayLivePreview = {
       const practice=guestPass.available&&passAPI.remaining(passState())>0,max=practice?passAPI.MAX_STAKE:250;
       const gross=Math.floor(p.stake*100*1000000/p.market.quotes[p.side].ask_ppm+.5),ok=Number.isInteger(p.stake)&&p.stake>=10&&p.stake<=max;
       for(const [id,v] of [['gRisk',p.stake*100],['gReturn',gross],['gProfit',gross-p.stake*100]]){const el=document.getElementById(id);if(el)el.innerHTML=ok?cash(v):'—';}
-      const updating=liveUI&&r&&(guest.error||r.current===false||['YES','NO'].some(side=>Date.parse(r.quotes[side].quote_expires_at)<=Date.now()));
-      const passError=practice&&r?passAPI.validate(passState(),r,p.side,p.stake,Date.now()):'';
-      const msg=document.getElementById('gMsg');if(msg)msg.textContent=!r?'This market just closed. Pick another.':updating?'Updating odds...':p.trialError||(!ok?`Enter 10–${max} whole Tokens.`:passError);
-      const cta=document.getElementById('gCta');if(cta){cta.textContent=practice?'Punch free prediction':guestPass.available?'Create account · +1,000 T':'Create an Account to Play!';cta.disabled=!r||!ok||!!updating||!!passError||guestPass.busy;}
+      const updating=!!r&&!guestFresh(r),offline=!!r&&(!!guest.error||!steady(r,Date.now()));
+      const passError=practice&&r&&!updating?passAPI.validate(passState(),r,p.side,p.stake,Date.now()):'';
+      const msg=document.getElementById('gMsg');if(msg)msg.textContent=!r?'This market just closed. Pick another.':offline?'Updating odds...':p.trialError||(!ok?`Enter 10–${max} whole Tokens.`:passError);
+      const cta=document.getElementById('gCta');if(cta){cta.textContent=practice?(guestPass.busy?'Punching your ticket…':'Punch free prediction'):guestPass.available?'Create account · +1,000 T':'Create an Account to Play!';cta.disabled=!r||!ok||offline||!!passError||guestPass.busy;}
       const custom=document.getElementById('gStake');if(custom)custom.max=String(max);
       const lock=document.getElementById('gLock');if(lock){const n=Math.max(0,Math.ceil((Date.parse(p.market.lock_at)-Date.now())/1000));lock.textContent=Math.floor(n/60)+':'+String(n%60).padStart(2,'0');}
     }
@@ -1552,15 +1621,17 @@ window.SubwayLivePreview = {
     async function guestCta(){
       const p=guest.pick;if(!p)return;
       if(guestPass.available&&passAPI.remaining(passState())>0){
-        if(guestPass.busy)return;const selectedQuote=p.market.quotes[p.side].quote_id;guestPass.busy=true;p.trialError='';guestSheetSync();
+        if(guestPass.busy)return;const side=p.side,stake=p.stake,ask=p.market.quotes[side].ask_ppm;guestPass.busy=true;p.trialError='';guestSheetSync();
         try{
+          const ready=await guestQuote(p,side,ask);if(ready==='closed')return;
+          if(ready!=='buy'){p.trialError=ready==='ask'?'The price went up. Review it and punch again.':'No new price arrived. Please try again.';return;}
           const result=await withPassLock(()=>{
             const r=guestCurrent(),current=passState();
-            if(!r||guest.error||r.quotes[p.side].quote_id!==selectedQuote)return {ok:false,error:'Odds updated. Review your current quote.'};
-            const placed=passAPI.place(current,r,p.side,p.stake);if(placed.ok)passAPI.save(localStorage,current);return placed;
+            if(!r||guest.error||r.quotes[side].ask_ppm>ask)return {ok:false,error:'Odds updated. Review your current quote.'};
+            const placed=passAPI.place(current,r,side,stake);if(placed.ok)passAPI.save(localStorage,current);return placed;
           });
           if(!result.ok){p.trialError=result.error;return;}
-          p.trialComplete=true;renderGuestPass();showClassicTrain(p.market.route);showToast('Practice ticket punched · '+p.side+' · '+tokens(result.ticket.stakeMinor));
+          p.trialComplete=true;renderGuestPass();showClassicTrain(p.market.route);showToast('Practice ticket punched · '+side+' · '+tokens(result.ticket.stakeMinor));
           if(passAPI.remaining(passState())>0){guestClose();return;}
           p.stage='signup';p.mode='create';p.msg='';
           setTimeout(()=>{if(guest.on&&guest.pick===p){if(beta.full){guestStop();betaFullView(false);}else guestSignupSheet();}},matchMedia('(prefers-reduced-motion: reduce)').matches?0:2700);
