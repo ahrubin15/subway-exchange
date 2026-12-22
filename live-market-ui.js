@@ -273,7 +273,7 @@
         if(!stop){label.textContent=available?'No train reported on this leg':'Live train position unavailable';return;}
         const station=stop.querySelector('span').textContent;
         const state=position.older?(position.status===1?'last reported at':'last reported toward'):['arriving at','at','toward'][position.status];
-        label.textContent=`MTA · ${position.service} train ${state} ${station}`;
+        label.textContent=`Live data · ${position.service} train ${state} ${station}`;
       });
     }
 

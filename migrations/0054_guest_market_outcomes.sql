@@ -14,7 +14,7 @@ AS $$
     JOIN public.market_outcomes o ON o.market_id = m.id
     WHERE cardinality(p_market_ids) BETWEEN 1 AND 2
       AND m.id = ANY(p_market_ids)
-      AND m.rule_snapshot->>'environment' = 'p5_beta'
+      AND m.rule_snapshot->>'environment' IN ('p5_beta', 'lt_beta')
       AND EXISTS (SELECT 1 FROM public.quotes q WHERE q.market_id = m.id AND q.issued_at <= m.lock_at)
       AND m.lock_at <= now()
       AND ((m.status = 'SETTLED_YES' AND o.decision = 'YES')

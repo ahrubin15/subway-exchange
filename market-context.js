@@ -90,7 +90,7 @@
 
     function drawHistory(target, months, line) {
       const latest = months[0];
-      if (!latest) { target.textContent = 'MTA line history is unavailable for this service.'; return; }
+      if (!latest) { target.textContent = 'Line history is unavailable for this service.'; return; }
       const name = { JZ:'J/Z lines', 'S 42nd':'42 St Shuttle', 'S Fkln':'Franklin Av Shuttle', 'S Rock':'Rockaway Park Shuttle' }[line] || `${line} line`;
       const period = latest.periods.length > 1 ? 'peak and off-peak service' : `${latest.periods[0] === 'peak' ? 'peak' : 'off-peak'} service`;
       target.innerHTML = `<p class="lr-context-period">${safe(name)} · ${formatMonth(latest.month)}<span>Rider averages across ${period}</span></p>
@@ -98,7 +98,7 @@
         (months.length > 1 ? `<details class="lr-context-months"><summary>Recent months</summary><table><thead><tr><th scope="col">Month</th><th scope="col">Extra wait</th><th scope="col">Within 5 min</th></tr></thead><tbody>${months.map(item=>`<tr><th scope="row">${formatMonth(item.month)}</th><td>${formatExtra(item.extraWait)}</td><td>${formatPercent(item.withinFive)}</td></tr>`).join('')}</tbody></table></details>` : '');
     }
     function drawAlerts(target, alerts) {
-      if (!alerts.length) { target.textContent = 'No active alerts for this line in the MTA feed.'; return; }
+      if (!alerts.length) { target.textContent = 'No active service alerts for this line.'; return; }
       target.innerHTML = alerts.map(alert=>`<div class="lr-context-alert">${alert.type ? `<strong>${safe(alert.type)}</strong>` : ''}<p>${safe(alert.title)}</p>${alert.description && alert.description !== alert.title ? `<details><summary>Alert details</summary><p>${safe(alert.description)}</p></details>` : ''}</div>`).join('');
     }
 
@@ -113,7 +113,7 @@
         url.searchParams.set('$limit','8');
         request(url.href,3600000).then(rows => {
           if (panel.isConnected) drawHistory(info.history, summarizeMonths(rows,info.line),info.line);
-        }).catch(() => { info.history.textContent = 'MTA line history is temporarily unavailable.'; info.nextHistory = now()+60000; });
+        }).catch(() => { info.history.textContent = 'Line history is temporarily unavailable.'; info.nextHistory = now()+60000; });
       }
       if (time >= info.nextAlerts) {
         info.nextAlerts = Infinity;
@@ -129,8 +129,8 @@
     function mount(market,row) {
       const { line, alerts:routes } = serviceFor(row), panel = market.ownerDocument.createElement('div');
       panel.className = 'lr-market-context';
-      panel.innerHTML = `<section id="market-line-history" aria-labelledby="market-history-title"><div class="lr-context-head"><h2 id="market-history-title">Line history</h2><a href="${historySource}" target="_blank" rel="noopener">MTA Open Data</a></div><div data-context-history>${line ? 'Loading line history…' : 'MTA line history is unavailable for this service.'}</div></section>
-        <section aria-label="Service alerts"><div class="lr-context-head"><h2>Service alerts</h2><a href="${alertSource}" target="_blank" rel="noopener">All MTA alerts</a></div><div data-context-alerts>Checking live alerts…</div></section>`;
+      panel.innerHTML = `<section id="market-line-history" aria-labelledby="market-history-title"><div class="lr-context-head"><h2 id="market-history-title">Line history</h2><a href="${historySource}" target="_blank" rel="noopener">Source: NY Open Data</a></div><div data-context-history>${line ? 'Loading line history…' : 'Line history is unavailable for this service.'}</div></section>
+        <section aria-label="Service alerts"><div class="lr-context-head"><h2>Service alerts</h2><a href="${alertSource}" target="_blank" rel="noopener">All service alerts</a></div><div data-context-alerts>Checking live alerts…</div></section>`;
       sections.set(panel,{ line,routes,nextHistory:0,nextAlerts:0,history:panel.querySelector('[data-context-history]'),alerts:panel.querySelector('[data-context-alerts]') });
       market.append(panel);
       refresh(panel);
