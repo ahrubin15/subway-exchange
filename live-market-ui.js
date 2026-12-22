@@ -53,7 +53,12 @@
       }
     }
     function wireCard(card, id, open) {
-      card.addEventListener('click', event => { if (!event.target.closest('a[href],button:disabled')) open(id, event.target.closest('[data-lr-pick]')?.dataset.lrPick || null); });
+      card.addEventListener('click', event => {
+        const link = event.target.closest('a[href]');
+        if (link && (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) return; // let the browser open a new tab
+        if (link) event.preventDefault();
+        if (!event.target.closest('button:disabled')) open(id, event.target.closest('[data-lr-pick]')?.dataset.lrPick || null);
+      });
       card.addEventListener('pointermove', event => {
         if (event.pointerType !== 'mouse') return;
         const rect = card.getBoundingClientRect(); card.style.setProperty('--pointer-x', `${event.clientX - rect.left}px`); card.style.setProperty('--pointer-y', `${event.clientY - rect.top}px`);
@@ -84,86 +89,102 @@
       setStatus(hero.querySelector('.lr-status'), row, now, canTrade); updatePrices(hero, row, canTrade);
     }
 
-    function syncCarousel(view) {
-      const { pool, host, track, panels, now, canTrade, open } = view;
-      if (!pool.length) return;
-      let index = pool.findIndex(row => row.route === view.route);
-      if (index < 0) { const first = closingMarket(pool, now, canTrade) || pool[0]; index = pool.indexOf(first); view.route = first.route; }
-      host.classList.toggle('lr-carousel-single', pool.length === 1);
-      panels.forEach((panel, i) => {
-        panel.hidden = pool.length === 1 && i !== 2;
-        if (panel.hidden) return;
-        panel.inert = i !== 2; panel.setAttribute('aria-hidden', String(i !== 2));
-        syncHero(panel, pool[wrap(index + i - 2, pool.length)], now, canTrade, open);
+    // The featured row is a native scroll-snap strip, so touch swipes, trackpads and shift-scroll all work. Dragging with
+    // a mouse is added on top. The dots show the place in the row and can be tapped.
+    const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const ROTATE_MS = 9000;
+    const panelLeft = (view, panel) => panel.offsetLeft - (view.viewport.clientWidth - panel.offsetWidth) / 2;
+    const panelFor = (view, route) => [...view.viewport.children].find(panel => panel.dataset.route === route);
+    function goTo(view, route, smooth = true) {
+      const panel = panelFor(view, route);
+      if (panel) view.viewport.scrollTo({ left: panelLeft(view, panel), behavior: smooth && !reducedMotion() ? 'smooth' : 'instant' });
+    }
+    function markDots(view) {
+      view.dots.querySelectorAll('button').forEach(dot => {
+        const on = dot.dataset.route === view.route;
+        if (on) dot.setAttribute('aria-current', 'true'); else dot.removeAttribute('aria-current');
       });
-      const prev = pool[wrap(index - 1, pool.length)], next = pool[wrap(index + 1, pool.length)];
-      const prevButton = host.querySelector('[data-carousel-step="-1"]'), nextButton = host.querySelector('[data-carousel-step="1"]');
-      prevButton.hidden = nextButton.hidden = pool.length === 1;
-      prevButton.setAttribute('aria-label', `Previous featured market · Line ${prev.route}`);
-      nextButton.setAttribute('aria-label', `Next featured market · Line ${next.route}`);
-      for (const [button,row] of [[prevButton,prev],[nextButton,next]]) {
-        const marker=button.querySelector('.lr-peek-route');marker.textContent=row.route;marker.style.background=routeColors[row.route]||'#657181';
+    }
+    function readPosition(view) {
+      const { viewport } = view;
+      if (!viewport.clientWidth) return;
+      let best = null, distance = Infinity;
+      for (const panel of viewport.children) {
+        const away = Math.abs(panelLeft(view, panel) - viewport.scrollLeft);
+        if (away < distance) { best = panel; distance = away; }
       }
-      host.querySelector('.lr-carousel-position').textContent = `Line ${view.route} · ${index + 1} of ${pool.length}`;
-      host.querySelector('.lr-carousel-controls').hidden = pool.length === 1;
-      const pause = host.querySelector('[data-carousel-pause]');
-      pause.textContent = view.paused ? 'Resume' : 'Pause'; pause.setAttribute('aria-label', view.paused ? 'Resume featured market rotation' : 'Pause featured market rotation');
+      if (best && best.dataset.route !== view.route) { view.route = best.dataset.route; markDots(view); }
+    }
+    const resting = view => !view.held && !view.dragging && Date.now() - view.scrolledAt > 250;
+
+    function syncCarousel(view) {
+      const { pool, viewport, dots, now, canTrade, open } = view;
+      const order = pool.map(row => row.route), shown = [...viewport.children].map(panel => panel.dataset.route);
+      if (order.join() !== shown.join()) {
+        if (!resting(view)) return; // never move the row under someone's finger
+        const place = Math.max(0, shown.indexOf(view.route));
+        const existing = new Map([...viewport.children].map(panel => [panel.dataset.route, panel]));
+        for (const [route, panel] of existing) if (!order.includes(route)) panel.remove();
+        order.forEach((route, i) => {
+          let panel = existing.get(route);
+          if (!panel) { panel = document.createElement('div'); panel.className = 'lr-carousel-panel'; panel.dataset.route = route; }
+          if (viewport.children[i] !== panel) viewport.insertBefore(panel, viewport.children[i] || null);
+        });
+        if (!order.includes(view.route)) view.route = order[Math.min(place, order.length - 1)];
+        dots.innerHTML = order.map((route, i) => `<button type="button" data-route="${safe(route)}" aria-label="Featured market ${i + 1} of ${order.length}, line ${safe(route)}"></button>`).join('');
+        dots.hidden = order.length < 2;
+        view.host.classList.toggle('lr-carousel-single', order.length === 1);
+        markDots(view);
+      }
+      for (const row of pool) syncHero(panelFor(view, row.route), row, now, canTrade, open);
+      // Hold the current market in place when the row changes size or comes back into view.
+      const current = panelFor(view, view.route);
+      if (viewport.clientWidth && resting(view) && Math.abs(panelLeft(view, current) - viewport.scrollLeft) > 2) goTo(view, view.route, false);
     }
 
-    function slideCarousel(view, direction, dragOffset = 0) {
-      if (view.moving || view.pool.length < 2) return;
-      const index = view.pool.findIndex(row => row.route === view.route);
-      const nextRoute = view.pool[wrap(Math.max(0, index) + direction, view.pool.length)].route;
-      view.nextAt = Date.now() + 9000;
-      const finish = () => { view.track.style.removeProperty('transform'); view.moving = false; view.route = nextRoute; syncCarousel(view); };
-      if (matchMedia('(prefers-reduced-motion: reduce)').matches || !view.track.isConnected) { finish(); return; }
-      const track = view.track, start = track.getBoundingClientRect().left - track.parentElement.getBoundingClientRect().left, base = start - dragOffset;
-      const step = view.panels[3].getBoundingClientRect().left - view.panels[2].getBoundingClientRect().left;
-      if (!step) { finish(); return; }
-      view.moving = true;
-      const animation = track.animate([{ transform:`translateX(${start}px)` }, { transform:`translateX(${base - direction * step}px)` }], { duration:dragOffset?420:680, easing:'cubic-bezier(.24,.75,.24,1)', fill:'both' });
-      animation.onfinish = () => { finish(); animation.cancel(); };
-      animation.oncancel = () => { if (view.moving) finish(); };
-    }
-
-    function wireCarouselSwipe(view) {
-      const viewport = view.host.querySelector('.lr-carousel-viewport');
-      let gesture = null, suppressUntil = 0;
+    function wireCarousel(view) {
+      const { viewport, dots } = view;
+      const taken = () => { view.rotate = false; }; // once someone moves the row themselves, it stops turning on its own
+      let drag = null, suppressUntil = 0;
+      viewport.addEventListener('scroll', () => { view.scrolledAt = Date.now(); readPosition(view); }, { passive: true });
+      viewport.addEventListener('touchstart', () => { view.held = true; taken(); }, { passive: true });
+      for (const type of ['touchend', 'touchcancel']) viewport.addEventListener(type, () => { view.held = false; view.scrolledAt = Date.now(); }, { passive: true });
+      viewport.addEventListener('wheel', event => { if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) taken(); }, { passive: true });
+      viewport.addEventListener('dragstart', event => event.preventDefault());
       viewport.addEventListener('pointerdown', event => {
-        if (view.moving || view.pool.length < 2 || event.button !== 0 || (event.pointerType === 'mouse' && !matchMedia('(max-width: 750px)').matches)) return;
-        const base = view.track.getBoundingClientRect().left - viewport.getBoundingClientRect().left;
-        gesture = { id:event.pointerId, x:event.clientX, y:event.clientY, base, offset:0, horizontal:false };
-        view.nextAt=Date.now()+9000;
+        if (event.pointerType !== 'mouse' || event.button !== 0 || view.pool.length < 2) return;
+        drag = { id: event.pointerId, x: event.clientX, left: viewport.scrollLeft, route: view.route, moved: 0 };
       });
       viewport.addEventListener('pointermove', event => {
-        if (!gesture || gesture.id !== event.pointerId) return;
-        const dx=event.clientX-gesture.x, dy=event.clientY-gesture.y;
-        if (!gesture.horizontal) {
-          if (Math.abs(dy)>10 && Math.abs(dy)>Math.abs(dx)) { gesture=null; return; }
-          if (Math.abs(dx)<12 || Math.abs(dx)<=Math.abs(dy)) return;
-          gesture.horizontal=true; view.dragging=true;
+        if (!drag || drag.id !== event.pointerId) return;
+        drag.moved = event.clientX - drag.x;
+        if (!view.dragging) {
+          if (Math.abs(drag.moved) < 8) return;
+          view.dragging = true; taken(); viewport.classList.add('is-dragging');
           try { viewport.setPointerCapture(event.pointerId); } catch {}
         }
-        gesture.offset=Math.max(-viewport.clientWidth*.62,Math.min(viewport.clientWidth*.62,dx));
-        view.track.style.transform=`translateX(${gesture.base+gesture.offset}px)`;
+        viewport.scrollLeft = drag.left - drag.moved;
       });
-      function complete(event, cancelled=false) {
-        if (!gesture || event.pointerId!==gesture.id) return;
-        const current=gesture;gesture=null;view.dragging=false;
-        if (!current.horizontal) return;
-        suppressUntil=Date.now()+500;view.nextAt=Date.now()+9000;
-        if (view.pool.length<2) { view.track.style.removeProperty('transform');syncCarousel(view);return; }
-        if (!cancelled && Math.abs(current.offset)>=44) { slideCarousel(view,current.offset<0?1:-1,current.offset);return; }
-        view.track.style.removeProperty('transform');
-        if(matchMedia('(prefers-reduced-motion: reduce)').matches){syncCarousel(view);return;}
-        view.moving=true;
-        const animation=view.track.animate([{transform:`translateX(${current.base+current.offset}px)`},{transform:`translateX(${current.base}px)`}],{duration:210,easing:'cubic-bezier(.2,.75,.25,1)'});
-        animation.onfinish=()=>{view.moving=false;syncCarousel(view);};animation.oncancel=animation.onfinish;
+      function release(event) {
+        if (!drag || drag.id !== event.pointerId) return;
+        const { moved, route } = drag; drag = null;
+        if (!view.dragging) return;
+        view.dragging = false; suppressUntil = Date.now() + 300;
+        const order = view.pool.map(row => row.route), from = order.indexOf(route);
+        // A short, clear drag moves one card. A long one lands on whichever card is nearest.
+        const target = view.route !== route ? view.route : Math.abs(moved) >= 44 ? order[Math.min(order.length - 1, Math.max(0, from + (moved < 0 ? 1 : -1)))] : route;
+        view.scrolledAt = Date.now(); goTo(view, target);
+        setTimeout(() => viewport.classList.remove('is-dragging'), reducedMotion() ? 0 : 450);
       }
-      viewport.addEventListener('pointerup',event=>complete(event));
-      viewport.addEventListener('pointercancel',event=>complete(event,true));
-      viewport.addEventListener('lostpointercapture',event=>complete(event,true));
-      viewport.addEventListener('click',event=>{if(Date.now()<suppressUntil){event.preventDefault();event.stopPropagation();}},true);
+      for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) viewport.addEventListener(type, release);
+      viewport.addEventListener('click', event => {
+        const panel = event.target.closest('.lr-carousel-panel');
+        const peek = panel && panel.dataset.route !== view.route && event.detail > 0;
+        if (Date.now() >= suppressUntil && !peek) return;
+        event.preventDefault(); event.stopPropagation();
+        if (peek && Date.now() >= suppressUntil) { taken(); goTo(view, panel.dataset.route); }
+      }, true);
+      dots.addEventListener('click', event => { const dot = event.target.closest('button'); if (dot) { taken(); goTo(view, dot.dataset.route); } });
     }
 
     function renderCarousel(host, rows, now, canTrade, open, featured) {
@@ -173,24 +194,23 @@
       if (!pool.length) return;
       let view = carousels.get(host);
       if (!view) {
-        host.classList.add('lr-carousel'); host.setAttribute('aria-label','Featured subway markets');
-        host.innerHTML = `<div class="lr-carousel-viewport"><div class="lr-carousel-track">${Array.from({length:5},()=>'<div class="lr-carousel-panel"></div>').join('')}</div></div><div class="lr-carousel-controls"><button type="button" class="lr-carousel-arrow prev" data-carousel-step="-1"><small class="lr-peek-route" aria-hidden="true"></small><span aria-hidden="true">‹</span></button><div class="lr-carousel-center"><span class="lr-carousel-position"></span><button type="button" data-carousel-pause>Pause</button></div><button type="button" class="lr-carousel-arrow next" data-carousel-step="1"><small class="lr-peek-route" aria-hidden="true"></small><span aria-hidden="true">›</span></button></div>`;
-        view = {host,track:host.querySelector('.lr-carousel-track'),panels:[...host.querySelectorAll('.lr-carousel-panel')],route:(closingMarket(pool,now,canTrade)||pool[0]).route,paused:matchMedia('(prefers-reduced-motion: reduce)').matches,moving:false,nextAt:Date.now()+9000};
-        carousels.set(host,view);
-        wireCarouselSwipe(view);
-        host.querySelectorAll('[data-carousel-step]').forEach(button => button.onclick = () => slideCarousel(view, Number(button.dataset.carouselStep)));
-        host.querySelector('[data-carousel-pause]').onclick = () => { view.paused = !view.paused; view.nextAt = Date.now()+9000; syncCarousel(view); };
+        host.classList.add('lr-carousel'); host.setAttribute('aria-label', 'Featured subway markets');
+        host.innerHTML = '<div class="lr-carousel-viewport"></div><div class="lr-carousel-dots" role="group" aria-label="Choose a featured market"></div>';
+        view = { host, viewport: host.querySelector('.lr-carousel-viewport'), dots: host.querySelector('.lr-carousel-dots'), route: pool[0].route, rotate: !reducedMotion(), held: false, dragging: false, scrolledAt: 0, nextAt: Date.now() + ROTATE_MS };
+        carousels.set(host, view);
+        wireCarousel(view);
       }
-      Object.assign(view,{pool,now,canTrade,open});
-      if (view.moving || view.dragging) return;
+      Object.assign(view, { pool, now, canTrade, open });
       syncCarousel(view);
-      if (!view.paused && Date.now()>=view.nextAt && !document.hidden && !document.body.classList.contains('modal-open')) {
-        if ((matchMedia('(hover:hover) and (pointer:fine)').matches && host.matches(':hover')) || host.contains(document.activeElement)) view.nextAt=Date.now()+9000;
-        else slideCarousel(view,1);
-      }
+      if (!view.rotate || pool.length < 2 || Date.now() < view.nextAt) return;
+      view.nextAt = Date.now() + ROTATE_MS;
+      const reading = (matchMedia('(hover:hover) and (pointer:fine)').matches && host.matches(':hover')) || host.contains(document.activeElement);
+      if (reading || !resting(view) || document.hidden || document.body.classList.contains('modal-open')) return;
+      const order = pool.map(row => row.route);
+      goTo(view, order[wrap(order.indexOf(view.route) + 1, order.length)]);
     }
 
-    function renderBoard(host, featuredHost, { rows, now, canTrade, open, marketHref, openPage = open, featured = true, commute = null }) {
+    function renderBoard(host, featuredHost, { rows, now, canTrade, open, marketHref, openPage = open, featured = true, featuredRows = rows, commute = null }) {
       if (!host) return;
       host.classList.remove('cards'); host.classList.add('lr-board');
       if (!host.querySelector('#boardMore')) host.innerHTML = '<div class="lr-commute-next" hidden><h2></h2><div class="lr-commute-next-card"></div></div><h2 class="lr-commute-more" hidden></h2><div class="cards lr-market-grid" id="boardMore"></div><div id="boardEmpty" class="empty"><h3>No Trains on This Track</h3><p>Checking for live markets...</p></div>';
@@ -236,7 +256,7 @@
         }
       }
       host.querySelector('#boardEmpty').hidden = !!sorted.length;
-      renderCarousel(featuredHost,sorted,now,canTrade,open,featured && !commute);
+      renderCarousel(featuredHost,featuredRows,now,canTrade,open,featured && !commute);
     }
 
     const reduceCommuteMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;

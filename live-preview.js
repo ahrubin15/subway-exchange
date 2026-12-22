@@ -377,7 +377,7 @@ window.SubwayLivePreview = {
       finally{authSigningOut=false;if(button)button.disabled=false;}
     }
     function clearLocalSession(message){
-      authUserId=null;lineConfig.clear();configSignature='';selectedRoute='ALL';selectedType='All Types';commutes=[];commuteStore=null;selectedCommute='';selectedStop='';commuteSignature='';stopCommuteMotion?.();stopCommuteMotion=null;document.getElementById('liveCommuteForm')?.remove();
+      authUserId=null;lineConfig.clear();configSignature='';selectedRoute='ALL';selectedType='All Types';stationSearch?.reset();commutes=[];commuteStore=null;selectedCommute='';selectedStop='';commuteSignature='';stopCommuteMotion?.();stopCommuteMotion=null;document.getElementById('liveCommuteForm')?.remove();
       document.getElementById('livePurchase')?.remove();document.body.classList.remove('modal-open');
       const token=state.token;state.generation++;state.token=null;state.rows=[];state.board.clear();clearTimeout(state.toastTimer);const toastSlot=document.getElementById('toastSlot');if(toastSlot)toastSlot.innerHTML='';state.settlementSeen=null;state.expandedTickets.clear();state.evidenceTickets.clear();state.player=null;state.error='';state.updated=null;state.busy=false;state.tickets=null;state.portfolioError='';state.portfolioBusy=false;state.tab='lines';state.portfolioTab='active';state.txRows=null;state.txFilter='ALL';state.txBusy=false;state.txMore=false;state.txError='';state.txEpoch++;state.txExpanded.clear();state.txUpdated=0;state.purchase=null;state.purchaseBusy=false;state.notice='';state.rewards=null;state.referrals=null;state.avatarLine="6";state.receipts=null;state.avatarBusy=false;state.rewardInfo=false;state.meBusy=false;state.meError='';state.meDraft=null;state.accountEmail='';state.rewardBusy=false;state.socialEpoch++;state.socialBusy=false;state.crews=[];state.crewRows=[];state.rankRows=[];state.crewId=null;state.inviteCode='';state.crewSettings=false;state.socialError='';document.getElementById('liveSocialStyle')?.remove();document.getElementById('weeklyCelebrate')?.remove();
       document.getElementById('headerBalance').textContent='\u2014';signInView(message);
@@ -577,12 +577,8 @@ window.SubwayLivePreview = {
       if(marketPageId&&document.getElementById('liveMarketPage')){
         if(state.purchaseBusy||state.purchase?.uncertain)return;
         if(tab==='lines'){leaveMarketPage();return;}
-        marketPageId='';
-        history.replaceState(history.state,'',marketHref());
-        document.getElementById('overlays').appendChild(document.getElementById('livePurchase'));
-        document.getElementById('liveMarketPage').remove();
-        document.title='Subway Exchange';
-        closePurchase();
+        history.replaceState(null,'',marketHref());
+        closeMarketPage();
       }
       const same=tab===state.tab;
       if(tab!=='lines'&&state.purchase){if(state.purchaseBusy||state.purchase.uncertain)return;closePurchase();}
@@ -745,6 +741,14 @@ window.SubwayLivePreview = {
     const routeColors={ALL:'#3e526a','1':'#EE352E','2':'#EE352E','3':'#EE352E','4':'#00933C','5':'#00933C','6':'#00933C','7':'#B933AD',A:'#0039A6',C:'#0039A6',E:'#0039A6',B:'#FF6319',D:'#FF6319',F:'#FF6319',M:'#FF6319',G:'#6CBE45',J:'#996633',Z:'#996633',L:'#A7A9AC',N:'#FCCC0A',Q:'#FCCC0A',R:'#FCCC0A',W:'#FCCC0A',S:'#808183'};
     let selectedRoute='ALL',selectedType='All Types',lineConfig=new Map(),configSignature='',marketSearch='';
     const marketMatchesSearch=(market,query)=>!query||`${market.question} ${market.station} ${market.direction} ${market.route}`.toLowerCase().includes(query.toLowerCase().trim());
+    const stationSearch=document.body.classList.contains('sx-live-redesign')&&window.SubwayCommuteStations?window.SubwayStationSearch?.create({data:window.SubwayCommuteStations,safe,badge:(line,size)=>classicBullet(line,size)}):null;
+    const searchField=id=>stationSearch?'<div id="'+id+'"></div>':'<label class="sx-market-search"><span>Search markets</span><input type="search" id="'+id+'" class="field" placeholder="Find a station or train"></label>';
+    const matchesSearch=(row,text)=>stationSearch?stationSearch.matches(row):marketMatchesSearch(row,text);
+    function searchEmptyBoard(box,route,clear){
+      const what=(route==='ALL'?'':'on the '+route+' ')+stationSearch.label(),signature='search '+what;if(box.dataset.signature===signature)return;box.dataset.signature=signature;
+      box.innerHTML='<h3>Nothing open '+safe(what)+' right now</h3><p>New markets show up here automatically.</p><button type="button" class="btn secondary small">See all markets</button>';
+      box.querySelector('button').onclick=clear;
+    }
     const typeLabel=t=>t==='NEXT_TRAIN'?'Next Train':t==='UPCOMING_TRAIN'?'Upcoming Train':String(t).toLowerCase().replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
     function availableMarketRows(){
       // Use the latest successful snapshot; quote refreshes do not remove filters. Same 30 s window as the board
@@ -785,30 +789,62 @@ window.SubwayLivePreview = {
     const liveUI=document.body.classList.contains('sx-live-redesign')?window.SubwayMarketUI?.create({safe,fmt,badge:classicBullet,routeColors,time}):null;
     const marketPageParams=new URLSearchParams(location.search);
     let marketPageId=liveUI&&restored?marketPageParams.get('market')||'':'';
-    const marketPageSide=['YES','NO'].includes(marketPageParams.get('side'))?marketPageParams.get('side'):null;
+    let marketPageSide=['YES','NO'].includes(marketPageParams.get('side'))?marketPageParams.get('side'):null;
     function marketHref(id,side){
       const page=new URL(location.href);page.hash='';page.searchParams.delete('market');page.searchParams.delete('side');
       if(id)page.searchParams.set('market',id);
       if(id&&side)page.searchParams.set('side',side);
       return page.href;
     }
-    const openMarketPage=(id,side)=>location.assign(marketHref(id,side));
-    function leaveMarketPage(){
-      const board=marketHref();
-      if(document.referrer&&history.length>1){
-        const previous=new URL(document.referrer);previous.hash='';
-        if(previous.href===board){history.back();return;}
-      }
-      location.assign(board);
+    // A market opens inside the page that is already running, so its prices show at once. The address still changes, so
+    // links, reload and the browser's Back button work. history.state.sxBoard marks a market opened from the board.
+    let boardScroll=0;
+    const ticketBusy=()=>state.purchaseBusy||!!state.purchase?.uncertain;
+    const renderBoardRows=()=>{if(guest.on)guestRender();else renderRows();};
+    function showMarketPage(id,side){
+      dropMarketTicket();
+      marketPageId=id;marketPageSide=side||null;
+      setupMarketPage();renderBoardRows();scrollTop();
     }
+    function openMarketPage(id,side){
+      if(ticketBusy())return;
+      boardScroll=window.scrollY;
+      history.pushState({sxBoard:true},'',marketHref(id,side));
+      showMarketPage(id,side);
+    }
+    function dropMarketTicket(){
+      state.purchase=null;guest.pick=null;
+      const panel=document.getElementById('livePurchase');
+      if(panel){panel.hidden=true;panel.innerHTML='';document.getElementById('overlays').appendChild(panel);}
+      document.getElementById('guestOverlay')?.remove();
+      document.getElementById('liveMarketPage')?.remove();
+      document.body.classList.remove('modal-open');
+    }
+    function closeMarketPage(){
+      dropMarketTicket();
+      marketPageId='';marketPageSide=null;document.title='Subway Exchange';
+    }
+    function leaveMarketPage(){
+      if(ticketBusy())return;
+      if(history.state?.sxBoard){history.back();return;}
+      history.replaceState(null,'',marketHref());
+      closeMarketPage();renderBoardRows();scrollTop();
+    }
+    window.addEventListener('popstate',()=>{
+      if(!liveUI||!restored)return;
+      const params=new URLSearchParams(location.search),id=params.get('market')||'';
+      if(id===marketPageId)return;
+      if(ticketBusy()){history.pushState({sxBoard:true},'',marketHref(marketPageId));return;} // never drop a ticket mid-purchase
+      const side=['YES','NO'].includes(params.get('side'))?params.get('side'):null;
+      if(!guest.on&&!state.token){marketPageId=id;marketPageSide=side;return;}
+      if(!id){closeMarketPage();renderBoardRows();window.scrollTo({top:boardScroll,behavior:'instant'});return;}
+      if(state.token&&state.tab!=='lines')switchTab('lines');
+      showMarketPage(id,side);
+    });
     function setupMarketPage(){
       const page=document.createElement('section');page.id='liveMarketPage';page.className='lr-market-page';
-      page.innerHTML=`<a class="lr-market-page-back" href="${safe(marketHref())}">‹ All markets</a><p class="lr-market-page-status" role="status">Loading this market…</p>`;
-      page.querySelector('a').onclick=event=>{
-        if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
-        event.preventDefault();
-        if(!state.purchaseBusy&&!state.purchase?.uncertain)leaveMarketPage();
-      };
+      page.innerHTML='<button type="button" class="lr-market-page-close" aria-label="Close market"><span aria-hidden="true">×</span></button><p class="lr-market-page-status" role="status">Loading this market…</p>';
+      page.querySelector('button').onclick=leaveMarketPage;
       main.prepend(page);
     }
     function syncMarketPage(rows,guestMode){
@@ -848,8 +884,12 @@ window.SubwayLivePreview = {
       setupCommutes(sections[0]);
       if(liveUI){const featured=document.createElement('section');featured.id='boardFeatured';featured.dataset.liveLines='true';featured.className='lr-featured';featured.hidden=true;sections[0].before(featured);}
       renderLineFilters();
-      sections[1].innerHTML='<div class="sx-market-tools"><label class="sx-market-search"><span>Search markets</span><input type="search" id="liveMarketSearch" class="field" placeholder="Find a station or train"></label><button id="liveRefresh" class="tiny-action">Refresh</button></div><p id="liveStatus" class="fineprint" role="status"></p><div id="liveCards"></div><p class="intro-note">Live beta markets. Available lines and types update automatically.</p>';
-      const search=document.getElementById('liveMarketSearch');search.value=marketSearch;search.oninput=()=>{marketSearch=search.value;renderClassicRows();};
+      sections[1].innerHTML='<div class="sx-market-tools">'+searchField('liveMarketSearch')+'<button id="liveRefresh" class="tiny-action">Refresh</button></div><p id="liveStatus" class="fineprint" role="status"></p><div id="liveCards"></div><p class="intro-note">Live beta markets. Available lines and types update automatically.</p>';
+      const search=document.getElementById('liveMarketSearch');
+      if(stationSearch){
+        const pick=route=>{selectedCommute='';selectedStop='';selectedRoute=route;selectedType='All Types';renderClassicRows();};
+        stationSearch.mount(search,{rows:availableMarketRows,onStation:()=>pick('ALL'),onLine:pick,onChange:()=>renderClassicRows()});
+      }else{search.value=marketSearch;search.oninput=()=>{marketSearch=search.value;renderClassicRows();};}
       document.getElementById('liveRefresh').onclick=()=>refresh();
       const style=document.createElement('style');style.textContent='[hidden]{display:none!important}.route-filter:disabled,.chip:disabled{opacity:.4;cursor:not-allowed}#livePurchase .rh-swipe{touch-action:none}#livePurchase .rh-swipe[aria-disabled="true"]{opacity:.5;pointer-events:none}.commute-chip{display:inline-flex;align-items:center;gap:7px;min-height:44px;font-size:13px}.commute-chip .roundel,.commute-leg-head .roundel{margin:0}.commute-chip b{opacity:.75}.commute-bullets{display:inline-flex;gap:3px}.commute-add{border-style:dashed}.commute-hint{margin:6px 0 9px;color:var(--muted);font-size:13px;line-height:1.45}.commute-map{margin-top:10px;border:1px solid #314960;border-radius:13px;background:#0e2338;padding:12px 0 4px}.commute-map>.commute-hint{margin-inline:14px}.commute-map-head{display:flex;align-items:center;gap:8px;padding:0 14px 10px;flex-wrap:wrap}.commute-map-head strong{flex:1 1 180px;font-size:15px;line-height:1.3}@media(max-width:600px){.commute-map-head strong{flex-basis:100%}}.commute-map .tiny-action,.commute-edit .tiny-action{min-height:36px;font-size:12px}.commute-strip{display:grid;gap:8px;padding:0 0 8px}.commute-leg{min-width:0}.commute-leg+.commute-leg{border-top:1px dashed #46637b;padding-top:8px}.commute-leg-head{display:flex;align-items:center;gap:4px;font-size:12px;font-weight:700;color:#c9d4df;min-height:28px;padding:0 14px;flex-wrap:wrap}.commute-leg-head span:last-child{margin-left:4px}.commute-leg-head em{font-style:normal;color:var(--gold2)}.commute-stops{display:flex;overflow-x:auto;padding:0 8px;scrollbar-width:thin;scrollbar-color:#58748d transparent;overscroll-behavior-x:contain}.commute-stop{position:relative;flex:1 0 80px;max-width:130px;padding:34px 4px 8px;border:0;border-radius:10px;background:none;color:#f6f2e7;font:inherit;font-size:12px;line-height:1.25;text-align:center;display:flex;flex-direction:column;align-items:center;gap:4px}.commute-stop:before{content:"";position:absolute;top:15px;left:0;right:0;height:6px;background:var(--train)}.commute-stop:first-child:before{left:50%}.commute-stop:last-child:before{right:50%}.commute-stop:only-child:before{display:none}.commute-stop i{position:absolute;top:11px;left:50%;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#0e2338;border:3px solid #f6f2e7;box-sizing:border-box}.commute-stop.is-end i{top:8px;width:20px;height:20px;margin-left:-10px;background:#f6f2e7;border-color:#0e2338;box-shadow:0 0 0 2px #f6f2e7}.commute-stop.is-end span{font-weight:800}.commute-stop span{overflow-wrap:anywhere}.commute-stop b{color:var(--gold2);font-size:12px;white-space:nowrap}.commute-stop:disabled{color:#a6b6c7;cursor:default;opacity:1}.commute-stop:not(:disabled):hover{background:#1b3650}.commute-stop.is-on{background:#27405a;box-shadow:inset 0 0 0 2px var(--gold)}.commute-stop:focus-visible{outline:2px solid var(--gold2);outline-offset:-2px}.commute-edit{position:relative;min-width:0;margin:0 0 12px;padding:10px 12px 12px 18px;border:1px solid #38536a;border-left:6px solid var(--train);border-radius:12px}.commute-edit legend{float:left;width:100%;padding:0 84px 0 0;font-size:15px;font-weight:800;line-height:1.35;min-height:40px;display:flex;align-items:center}.commute-edit legend~*{clear:both}.commute-edit .commute-drop{position:absolute;top:6px;right:8px}.commute-lines{display:flex;flex-wrap:wrap;gap:4px}.commute-lines .is-off .roundel{opacity:.5}.commute-picked{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;color:#c9d4df}.commute-picked span:not(.roundel){flex:1}#liveCommuteForm .field{min-height:46px}#liveCommuteForm #commuteError{color:#ffb5b5;min-height:20px;margin:8px 0;font-size:13px}#boardEmpty .btn{margin-top:4px}.app #main>:is(#livePortfolio,#liveCrew,#liveRanks,#liveMe){max-width:760px}@media(min-width:700px){.commute-stops{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));row-gap:10px;overflow:visible}.commute-stop{max-width:none}}@media(min-width:951px){#liveCards .cards{grid-template-columns:repeat(2,minmax(0,1fr))}}';document.head.appendChild(style);
     }
@@ -1157,14 +1197,15 @@ window.SubwayLivePreview = {
       renderLineFilters();renderCommutes();
       const commute=activeCommute();
       const host=document.getElementById('liveCards');
-      const matches=r=>(!commute||onCommute(commute,r))&&(selectedRoute==='ALL'||r.route===selectedRoute)&&(selectedType==='All Types'||r.type===selectedType)&&marketMatchesSearch(r,marketSearch);
+      const inFilters=r=>(!commute||onCommute(commute,r))&&(selectedRoute==='ALL'||r.route===selectedRoute)&&(selectedType==='All Types'||r.type===selectedType);
+      const matches=r=>inFilters(r)&&matchesSearch(r,marketSearch);
       const fresh=new Map(visibleRows().filter(matches).map(r=>[r.market_id,r]));
       if(liveUI){
         const now=Date.now()+state.offset,display=state.error?availableMarketRows().filter(matches):[...fresh.values()],canTrade=r=>!state.error&&steady(r,now);
         const station=commute&&selectedStop?commuteApi.stationName(selectedStop.split(':')[1]):'';
         const commuteLabels=commute?{next:station?'Next at '+station:'Next on your commute',more:station?'Also at this station':'Also on your commute',all:station?'Markets at '+station:'Markets on your commute'}:null;
-        liveUI.renderBoard(host,document.getElementById('boardFeatured'),{rows:display,now,canTrade,commute:commuteLabels,marketHref,openPage:openMarketPage,open:(id,side)=>{const current=visibleRows().find(r=>r.market_id===id);if(current&&canTrade(current))openPurchase(current,side);}});
-        if(!display.length)renderEmptyBoard(host.querySelector('#boardEmpty'));
+        liveUI.renderBoard(host,document.getElementById('boardFeatured'),{rows:display,featuredRows:(state.error?availableMarketRows():visibleRows()).filter(inFilters),now,canTrade,commute:commuteLabels,marketHref,openPage:openMarketPage,open:(id,side)=>{const current=visibleRows().find(r=>r.market_id===id);if(current&&canTrade(current))openPurchase(current,side);}});
+        if(!display.length){const box=host.querySelector('#boardEmpty');if(stationSearch?.active()&&state.updated&&!state.error)searchEmptyBoard(box,selectedRoute,()=>{stationSearch.reset();selectCommute('');});else renderEmptyBoard(box);}
         const active=display.filter(canTrade).length;
         document.getElementById('liveStatus').textContent=state.error||(!state.updated?'Loading live markets...':active?active+' live markets'+(display.length>active?' · '+(display.length-active)+' updating odds':''):'Checking for fresh quotes...');updateClassic();return;
       }
@@ -1443,12 +1484,13 @@ window.SubwayLivePreview = {
     const guestPass={available:!!passAPI&&localPreview,resultService:false,checked:false,busy:false,polling:false,nextPoll:0,state:null};
     const passState=()=>passAPI?.load(localStorage);
     const withPassLock=fn=>navigator.locks?.request?navigator.locks.request(passAPI.KEY,fn):Promise.resolve().then(fn);
+    const trainToken='<svg class="lr-pass-token" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="#f2c44b" stroke="#c7962f" stroke-width="1.6"/><path fill="#17202c" d="M14.5 8.5h11a4 4 0 0 1 4 4V26a3.5 3.5 0 0 1-3.5 3.5H14a3.5 3.5 0 0 1-3.5-3.5V12.500a4 4 0 0 1 4-4Z"/><path fill="#f2c44b" d="M13.500 14h5.700v6.500h-5.700zM20.800 14h5.700v6.500h-5.700zM17 10.500h6v1.700h-6z"/><circle cx="14.800" cy="25" r="1.600" fill="#f2c44b"/><circle cx="25.200" cy="25" r="1.600" fill="#f2c44b"/><path fill="none" stroke="#17202c" stroke-width="2" stroke-linecap="round" d="m14.500 30.500-2 3.500m13-3.500 2 3.500"/></svg>';
     function renderGuestPass(){
       const slot=document.getElementById('guestPass');if(!slot||!guestPass.available)return;
       const p=guestPass.state=passState(),left=passAPI.remaining(p),signature=JSON.stringify([p,guestPass.checked,guestPass.resultService]);
       if(slot.dataset.signature===signature)return;
       const opened=slot.querySelector('details')?.open;slot.dataset.signature=signature;slot.hidden=false;
-      slot.innerHTML=`<div class="lr-pass-bar"><span class="lr-pass-coin" aria-hidden="true"><small>N</small><b>Y</b><small>C</small></span><div class="lr-pass-copy"><strong>${left?'Your guest pass':'Your two free picks are in'}</strong><span>${left?`${left} of 2 free predictions left · Live markets`:'Create a free account to keep playing'}</span></div><div class="lr-pass-balance"><strong>${tokens(p.balance)}</strong><span>Practice balance</span></div><button class="btn lr-pass-signup" type="button">${left?'Sign up · +1,000 T':'Unlock 1,000 T'}</button></div>${p.tickets.length?`<details class="lr-pass-history" ${opened?'open':''}><summary>Your practice predictions (${p.tickets.length})</summary>${p.tickets.map(t=>`<article class="lr-pass-ticket">${classicBullet(t.route,'small')}<div><strong>${safe(t.question)}</strong><span>${safe(t.side)} · ${fmt(t.askPpm)} · ${tokens(t.stakeMinor)}</span></div><span class="lr-pass-result ${safe(t.status)}">${t.status==='pending'?'Awaiting result':t.status==='void'?'Refunded':t.status==='won'?'Won '+tokens(t.payoutMinor):'Lost'}</span></article>`).join('')}</details>`:''}<p class="lr-pass-note">Practice Tokens stay in this browser and are separate from your account.${guestPass.checked&&!guestPass.resultService?' Live outcome service is not enabled in this preview yet.':''}</p>`;
+      slot.innerHTML=`<div class="lr-pass-bar">${trainToken}<div class="lr-pass-copy"><strong>${left?'Your guest pass':'Your two free picks are in'}</strong><span>${left?`${left} of 2 free predictions left`:'Create a free account to keep playing'}</span></div><div class="lr-pass-balance"><strong>${tokens(p.balance)}</strong><span>Practice balance</span></div><button class="btn lr-pass-signup" type="button">${left?'Sign up +1,000 T':'Unlock 1,000 T'}</button></div>${p.tickets.length?`<details class="lr-pass-history" ${opened?'open':''}><summary>Your practice predictions (${p.tickets.length})</summary>${p.tickets.map(t=>`<article class="lr-pass-ticket">${classicBullet(t.route,'small')}<div><strong>${safe(t.question)}</strong><span>${safe(t.side)} · ${fmt(t.askPpm)} · ${tokens(t.stakeMinor)}</span></div><span class="lr-pass-result ${safe(t.status)}">${t.status==='pending'?'Awaiting result':t.status==='void'?'Refunded':t.status==='won'?'Won '+tokens(t.payoutMinor):'Lost'}</span></article>`).join('')}</details>`:''}<p class="lr-pass-note">Practice Tokens only work in this browser.${guestPass.checked&&!guestPass.resultService?' Live outcome service is not enabled in this preview yet.':''}</p>`;
       slot.querySelector('.lr-pass-signup').onclick=()=>{guestStop();signInView('',true);};
     }
     async function checkGuestPass(){
@@ -1502,13 +1544,23 @@ window.SubwayLivePreview = {
       guest.on=true;if(!guest.rows.length)guest.rows=rememberedMarkets();guest.loaded=false;guest.fails=0;guest.error='';guest.sig='';guest.fsig='';
       document.querySelector('.sticky-nav').hidden=true;setChrome('out');
       const so=document.getElementById('liveLogout');if(so)so.hidden=true;
-      main.innerHTML='<div class="pagehead"><div><h1>Markets</h1><p>Predict NYC subway arrivals. Always free to play.</p></div><button class="btn secondary guest-login" id="guestLogin" type="button">Log in</button></div><div class="ticker"><span>● <strong>LIVE MTA DATA</strong> · Virtual Tokens</span></div><section class="shell-section filters-section" id="guestFilters"></section><section class="shell-section"><div class="sx-market-tools"><label class="sx-market-search"><span>Search markets</span><input id="guestMarketSearch" class="field" type="search" placeholder="Find a station or train"></label></div><p id="guestStatus" class="fineprint" role="status">Loading live markets...</p><div class="cards" id="guestCards"></div><p class="intro-note">Free to play. Tokens have no cash value.</p></section>';
+      main.innerHTML='<div class="pagehead"><div><h1>Markets</h1><p>Predict NYC subway arrivals. Always free to play.</p></div><button class="btn secondary guest-login" id="guestLogin" type="button">Log in</button></div><div class="ticker"><span>● <strong>LIVE MTA DATA</strong> · Virtual Tokens</span></div><section class="shell-section filters-section" id="guestFilters"></section><section class="shell-section"><div class="sx-market-tools">'+searchField('guestMarketSearch')+'</div><p id="guestStatus" class="fineprint" role="status">Loading live markets...</p><div class="cards" id="guestCards"></div><p class="intro-note">Free to play. Tokens have no cash value.</p></section>';
       document.getElementById('guestLogin').onclick=()=>guestExit('');
       if(liveUI)redesignHeader('guest');
+      const brand=document.querySelector('header .brand');
+      if(brand&&liveUI){
+        const home=()=>{if(guest.on){if(marketPageId)leaveMarketPage();else scrollTop(true);}};
+        brand.style.cursor='pointer';brand.setAttribute('role','button');brand.setAttribute('aria-label','Subway Exchange markets');brand.tabIndex=0;
+        brand.onclick=home;brand.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();home();}};
+      }
       if(passAPI){const pass=document.createElement('section');pass.id='guestPass';pass.className='lr-pass';pass.hidden=true;main.querySelector('.ticker').before(pass);renderGuestPass();void checkGuestPass();}
       if(liveUI){const featured=document.createElement('section');featured.id='boardFeatured';featured.className='lr-featured';featured.hidden=true;document.getElementById('guestFilters').before(featured);}
       if(marketPageId)setupMarketPage();
-      const search=document.getElementById('guestMarketSearch');search.value=guest.search;search.oninput=()=>{guest.search=search.value;guest.sig='';guestRender();};
+      const search=document.getElementById('guestMarketSearch');
+      if(stationSearch){
+        const pick=route=>{guest.route=route;guest.type='All Types';guest.sig='';guestRender();};
+        stationSearch.mount(search,{rows:guestRows,onStation:()=>pick('ALL'),onLine:pick,onChange:()=>{guest.sig='';guestRender();}});
+      }else{search.value=guest.search;search.oninput=()=>{guest.search=search.value;guest.sig='';guestRender();};}
       track('landing_view');
       clearInterval(guest.timer);clearInterval(guest.tick);
       guest.timer=setInterval(guestLoad,6000);
@@ -1537,10 +1589,16 @@ window.SubwayLivePreview = {
           guest.fsig='';guest.sig='';guestRender();
         });
       }
-      const shown=rows.filter(r=>(guest.route==='ALL'||r.route===guest.route)&&(guest.type==='All Types'||r.type===guest.type)&&marketMatchesSearch(r,guest.search));
+      const inFilters=rows.filter(r=>(guest.route==='ALL'||r.route===guest.route)&&(guest.type==='All Types'||r.type===guest.type));
+      const shown=inFilters.filter(r=>matchesSearch(r,guest.search));
       if(liveUI){
         const canTrade=r=>!guest.error&&steady(r,Date.now());
-        liveUI.renderBoard(host,document.getElementById('boardFeatured'),{rows:shown,now:Date.now(),canTrade,marketHref,openPage:openMarketPage,open:(id,side)=>{const r=guestRows().find(x=>x.market_id===id);if(r&&canTrade(r))guestOpen(r,side);}});
+        liveUI.renderBoard(host,document.getElementById('boardFeatured'),{rows:shown,featuredRows:inFilters,now:Date.now(),canTrade,marketHref,openPage:openMarketPage,open:(id,side)=>{const r=guestRows().find(x=>x.market_id===id);if(r&&canTrade(r))guestOpen(r,side);}});
+        if(!shown.length){
+          const box=host.querySelector('#boardEmpty');
+          if(stationSearch?.active()&&guest.loaded&&!guest.error)searchEmptyBoard(box,guest.route,()=>{stationSearch.reset();guest.route='ALL';guest.type='All Types';guestRender();});
+          else if(box.dataset.signature){delete box.dataset.signature;box.innerHTML='<h3>No Trains on This Track</h3><p>Checking for live markets...</p>';}
+        }
         const active=shown.filter(canTrade).length,status=document.getElementById('guestStatus');if(status)status.textContent=guest.error||(active?active+' live markets'+(shown.length>active?' · '+(shown.length-active)+' updating odds':''):'Checking for fresh quotes...');renderGuestPass();guestSheetSync();return;
       }
       const sig=JSON.stringify(shown.map(r=>[r.market_id,r.quotes.YES.ask_ppm,r.quotes.NO.ask_ppm]));
@@ -1592,7 +1650,7 @@ window.SubwayLivePreview = {
       const updating=!!r&&!guestFresh(r),offline=!!r&&(!!guest.error||!steady(r,Date.now()));
       const passError=practice&&r&&!updating?passAPI.validate(passState(),r,p.side,p.stake,Date.now()):'';
       const msg=document.getElementById('gMsg');if(msg)msg.textContent=!r?'This market just closed. Pick another.':offline?'Updating odds...':p.trialError||(!ok?`Enter 10–${max} whole Tokens.`:passError);
-      const cta=document.getElementById('gCta');if(cta){cta.textContent=practice?(guestPass.busy?'Punching your ticket…':'Punch free prediction'):guestPass.available?'Create account · +1,000 T':'Create an Account to Play!';cta.disabled=!r||!ok||offline||!!passError||guestPass.busy;}
+      const cta=document.getElementById('gCta');if(cta){cta.textContent=practice?(guestPass.busy?'Punching your ticket…':'Punch free prediction'):guestPass.available?'Create account +1,000 T':'Create an Account to Play!';cta.disabled=!r||!ok||offline||!!passError||guestPass.busy;}
       const custom=document.getElementById('gStake');if(custom)custom.max=String(max);
       const lock=document.getElementById('gLock');if(lock){const n=Math.max(0,Math.ceil((Date.parse(p.market.lock_at)-Date.now())/1000));lock.textContent=Math.floor(n/60)+':'+String(n%60).padStart(2,'0');}
     }
