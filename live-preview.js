@@ -2,7 +2,9 @@
 window.SubwayLivePreview = {
   start() {
     const productionHost=location.hostname==='subwayexchange.com'||location.hostname==='www.subwayexchange.com';
-    if (!productionHost && new URLSearchParams(location.search).get('live') !== '1') return false;
+    if (!productionHost && new URLSearchParams(location.search).get('practice') === '1') return false;
+    // The test account is available only in local previews.
+    const localTest=['localhost','127.0.0.1'].includes(location.hostname)&&new URLSearchParams(location.search).get('test')==='1';
     const main = document.getElementById('main');
     const url = 'https://jxymdjkzbjntfbbyjdfa.supabase.co';
     const key = 'sb_publishable_DA9X9DoNOhoBYFMdVGh7JQ_Rzk_xRPI';
@@ -18,7 +20,7 @@ window.SubwayLivePreview = {
     for (const sel of ['#alertsBtn','.sticky-nav','.foot','.side']) {
       const el=document.querySelector(sel); if(el)el.hidden=true;
     }
-    const app=document.querySelector('.app'); if(app)app.style.gridTemplateColumns='minmax(0,760px)';
+    const app=document.querySelector('.app'); if(app)app.style.gridTemplateColumns='minmax(0,1fr)';
     const box=document.querySelector('.tokenbox');
     if(box){
       box.title='Backend available Tokens (rounded for display)';
@@ -30,7 +32,21 @@ window.SubwayLivePreview = {
       document.getElementById('liveLogout').onclick=()=>logout();
       stack.hidden=true; // logged-out visitors see no Token module
     }
-    const setChrome=mode=>{const stack=document.querySelector('.live-token-stack'),tb=document.querySelector('.tokenbox');if(!stack)return;stack.hidden=mode==='out';if(tb)tb.hidden=mode!=='in';};
+    function redesignHeader(mode){
+      if(!document.body.classList.contains('sx-live-redesign'))return;
+      const top=document.querySelector('.top-inner'),actions=top?.querySelector('.top-actions');if(!top||!actions)return;
+      top.querySelector('.lr-header-nav')?.remove();actions.querySelector('.lr-header-actions')?.remove();
+      if(mode==='signed'){
+        const nav=document.createElement('nav');nav.className='lr-header-nav';nav.setAttribute('aria-label','Main navigation');
+        for(const [tab,label] of [['lines','Markets'],['portfolio','Portfolio'],['crew','Crew'],['ranks','Ranks'],['me','Me']]){
+          const button=document.createElement('button');button.type='button';button.dataset.lrTab=tab;button.textContent=label;button.setAttribute('aria-current',tab===state.tab?'page':'false');button.onclick=()=>switchTab(tab);nav.append(button);
+        }top.insertBefore(nav,actions);
+      }else if(mode==='guest'){
+        const group=document.createElement('div');group.className='lr-header-actions';const login=document.getElementById('guestLogin');if(login)group.append(login);
+        const signup=document.createElement('button');signup.type='button';signup.className='btn';signup.textContent='Sign up';signup.onclick=()=>{guestStop();signInView('',true);};group.append(signup);actions.append(group);
+      }
+    }
+    const setChrome=mode=>{const stack=document.querySelector('.live-token-stack'),tb=document.querySelector('.tokenbox');if(!stack)return;stack.hidden=mode==='out';if(tb)tb.hidden=mode!=='in';redesignHeader(mode==='in'?'signed':'none');};
     document.getElementById('headerBalance').textContent='\u2014';
     // Persistent authentication uses the official Supabase client and a dedicated storage key.
     let authClient=null, authUserId=null, authStarting=false, authSigningOut=false, authReady=false;
@@ -112,7 +128,7 @@ window.SubwayLivePreview = {
       if(pending.crew){try{const id=await rpc('join_crew',state.token,{p_code:pending.crew});if(gen!==state.generation)return;state.crewId=id;clearPending('crew');switchTab('crew');showToast('Welcome to your Crew!');}catch(e){if(gen===state.generation){if(e.status===400){clearPending('crew');showToast('Invitation invalid or expired.');}else showToast('Crew invitation not confirmed. Refresh to retry.');}}}
     }
     async function checkReferral(){try{if(await rpc('check_my_referral_reward',state.token))showToast('Referral reward: +100 Tokens');}catch{}}
-    const redirectUrl=()=>{const target=new URL(productionHost?'https://subwayexchange.com/':location.origin+location.pathname);if(!productionHost)target.searchParams.set('live','1');for(const k of ['crew','ref'])if(pending[k])target.searchParams.set(k,pending[k]);return target.href;};
+    const redirectUrl=()=>{const target=new URL(productionHost?'https://subwayexchange.com/':location.origin+location.pathname);if(!productionHost)target.searchParams.set('live','1');for(const k of ['crew','ref'])if(pending[k])target.searchParams.set(k,pending[k]);if(marketPageId)target.searchParams.set('market',marketPageId);return target.href;};
     const diag=[];const dlog=(k,v='')=>{diag.push((Math.round(performance.now()/100)/10)+' '+k+(v!==''?':'+v:''));if(diag.length>30)diag.shift();};
     async function rpc(name,token,body={}){
       const dbg=name==='purchase_my_prediction';if(dbg)dlog('rpc-start');
@@ -155,11 +171,13 @@ window.SubwayLivePreview = {
     }
     const confirmationMessage=code=>code==='otp_expired'||code==='access_denied'?'Confirmation link expired or already used. If you already verified your email, sign in. Otherwise request a new confirmation email below.':'We could not complete email confirmation. If your email is already verified, sign in; otherwise request a new link.';
     function signInView(message='',register=false){
+      main.removeAttribute('data-account-page');
       if(register&&beta.full)return betaFullView(false);
       document.querySelector('.sticky-nav').hidden=true;setChrome('out');
       const signOut=document.getElementById('liveLogout');if(signOut)signOut.hidden=true;
       main.innerHTML=`<div class="pagehead"><h1>${register?'Create Account':'Sign In'}</h1></div><div class="notice">Virtual Tokens only, no real money. Verify your email to start playing.</div><form id="liveLogin" class="shell-section"><label class="form-label" for="liveEmail">Email</label><input class="field" id="liveEmail" type="email" autocomplete="email" required><label class="form-label" for="livePassword">Password</label><input class="field" id="livePassword" type="password" autocomplete="${register?'new-password':'current-password'}" ${register?'minlength="12"':''} required>${register?'<p class="fineprint">Use at least 12 characters. Verify your email before signing in.</p>':''}<button class="btn fill" id="liveSubmit" style="margin-top:14px" type="submit" ${register?'':'disabled'}>${register?'Create Account':'Sign In'}</button>${!register?'<button class="auth-link" type="button" id="liveResendConfirmation">Resend confirmation email</button>':''}<p id="liveLoginStatus" role="status">${safe(message)}</p></form>${GOOGLE_ENABLED?'<div class="auth-or" aria-hidden="true"><span>or</span></div><button class="btn secondary fill auth-google" id="liveGoogle" type="button"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span>Continue with Google</span></button>':''}${register?'<button class="auth-link" id="liveAuthToggle" type="button">Already have an account? Sign In</button>':'<button class="btn secondary fill" id="liveAuthToggle" type="button">Create Account</button>'}<p class="fineprint">Your session stays signed in on this browser until you sign out or it is invalidated.</p>`;
       document.getElementById('liveAuthToggle').onclick=()=>signInView('',!register);
+      if(document.body.classList.contains('sx-live-redesign')&&!beta.full){const back=document.createElement('button');back.type='button';back.className='lr-back-markets';back.textContent='← Back to markets';back.onclick=()=>{if(!authStarting)guestView();};main.prepend(back);}
       const liveGoogle=document.getElementById('liveGoogle');if(liveGoogle)liveGoogle.onclick=async()=>{
         // Google sign-in: redirects to Google and back to this page; Supabase restores the session on return (detectSessionInUrl) and bootAuth() enters it.
         if(authStarting||authSigningOut||!authClient)return;
@@ -228,7 +246,8 @@ window.SubwayLivePreview = {
       const confirmation=confirmationReturn();
       main.innerHTML='<div class="notice" role="status">Restoring your session...</div>';
       try{
-        const {createClient}=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/+esm');
+        if(localTest)document.querySelector('.demo-strip').textContent='LOCAL TEST ACCOUNT · LIVE MARKET QUOTES · SIMULATED ACCOUNT TOKENS';
+        const {createClient}=await import(localTest?'./local-test.js?v=commute-example-1':'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/+esm');
         authClient=createClient(url,key,{auth:{storageKey:authStorageKey,persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
         authClient.auth.onAuthStateChange((event,session)=>{
           // Do not await Supabase calls inside this callback (the SDK holds an auth lock).
@@ -259,7 +278,7 @@ window.SubwayLivePreview = {
           if(guestEnabled&&!data.session&&!confirmation.attempt){guestView();return;}
           signInView(confirmation.attempt?confirmationMessage(confirmation.error):data.session?'Please verify your email before signing in.':'');
         }
-      }catch(e){main.innerHTML='<div class="notice" role="status">Unable to restore authentication. Check your connection and retry. Your saved session has not been deliberately cleared.</div><button class="btn fill" id="retryAuth">Retry</button>';document.getElementById('retryAuth').onclick=()=>location.reload();}
+      }catch(e){window.sxLog?.problem('request_failed','Sign-in could not start');main.innerHTML='<div class="notice" role="status">Unable to restore authentication. Check your connection and retry. Your saved session has not been deliberately cleared.</div><button class="btn fill" id="retryAuth">Retry</button>';document.getElementById('retryAuth').onclick=()=>location.reload();}
     }
     // --- Interstitials: first-visit welcome, first-login "how it works" ---
     const sxGet=k=>{try{return localStorage.getItem(k);}catch{return null;}};
@@ -317,10 +336,12 @@ window.SubwayLivePreview = {
       .sx-nomoney{border:1px solid #bb9b62;background:#342c24;color:#ffe6b5;border-radius:12px;padding:10px 12px;margin:0 0 14px;font-size:14px;line-height:1.35}`;
     document.head.appendChild(sxStyle);
     // Safety net: a yellow fill that is not being dragged, not finishing and not waiting on a purchase must never stay on screen.
-    setInterval(()=>{const f=document.getElementById('swipeProgress'),w=window.__sxSwipe;if(!f||f.style.opacity!=='1')return;if(state.purchaseBusy||(w&&(w.active||Date.now()<w.until)))return;f.style.transition='height .18s ease,opacity .18s ease';f.style.opacity='0';f.style.height='0';f.innerHTML='';dlog('sweep');},700);
+    setInterval(()=>{const f=document.getElementById('swipeProgress'),w=window.__sxSwipe;if(!f||f.style.opacity!=='1')return;if(state.purchaseBusy||state.purchase?.waiting||(w&&(w.active||Date.now()<w.until)))return;f.style.transition='height .18s ease,opacity .18s ease';f.style.opacity='0';f.style.height='0';f.innerHTML='';dlog('sweep');},700);
     showWelcome();
     function renderShell(){
-      main.innerHTML='<div class="pagehead"><div><h1>Lines</h1><p id="liveUser"></p></div></div><div class="ticker"><span>\u25cf <strong>LIVE MTA DATA</strong> \u00b7 Virtual Tokens</span></div><section class="shell-section"><div class="section-label"><h2>Choose Your Line</h2><span class="dashes"></span></div><div class="routebar"><span class="roundel" style="--bg:#00933C;--fg:white">6</span></div><div class="chiprow"><span class="chip is-on">Next Train</span></div></section><section class="shell-section"><div class="section-label"><h2>Available Markets</h2><span class="dashes"></span><button id="liveRefresh" class="tiny-action">Refresh</button></div><p id="liveStatus" role="status">Loading live markets\u2026</p><div id="liveCards" class="cards"></div><p class="fineprint">Virtual Tokens only. Independent of the MTA. Arrival evidence is evaluated using provisional rules.</p></section>';
+      if(!state.rows.length){state.rows=rememberedMarkets();state.board=new Map(state.rows.map(r=>[r.market_id,r]));}
+      main.removeAttribute('data-account-page');
+      main.innerHTML='<div class="pagehead"><div><h1>Markets</h1><p id="liveUser"></p></div></div><div class="ticker"><span>\u25cf <strong>LIVE MTA DATA</strong> \u00b7 Virtual Tokens</span></div><section class="shell-section"><div class="section-label"><h2>Choose Your Line</h2><span class="dashes"></span></div><div class="routebar"><span class="roundel" style="--bg:#00933C;--fg:white">6</span></div><div class="chiprow"><span class="chip is-on">Next Train</span></div></section><section class="shell-section"><div class="section-label"><h2>Available Markets</h2><span class="dashes"></span><button id="liveRefresh" class="tiny-action">Refresh</button></div><p id="liveStatus" role="status">Loading live markets\u2026</p><div id="liveCards" class="cards"></div><p class="fineprint">Virtual Tokens only. Independent of the MTA. Arrival evidence is evaluated using provisional rules.</p></section>';
       setChrome('in');const signOut=document.getElementById('liveLogout');if(signOut)signOut.hidden=false;
       document.getElementById('liveRefresh').onclick=()=>refresh();
       const sections=[...main.querySelectorAll('section.shell-section')];
@@ -329,7 +350,7 @@ window.SubwayLivePreview = {
       portfolio.id='livePortfolio';portfolio.className='shell-section';portfolio.hidden=true;
       main.appendChild(portfolio);
       const nav=document.querySelector('.sticky-nav');nav.hidden=false;
-      document.getElementById('bottomNav').innerHTML='<button class="navitem is-on" id="liveLinesNav" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 18V6a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v12H5ZM5 11h14M8 16h2m4 0h2M7 21l2-3m8 3-2-3"/></svg><span>Lines</span></button><button class="navitem" id="livePortfolioNav" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="15" rx="3"/><path d="M3 10h18m-12-4V4h6v2m-4 9h4"/></svg><span>Portfolio</span></button>';
+      document.getElementById('bottomNav').innerHTML='<button class="navitem is-on" id="liveLinesNav" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 18V6a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v12H5ZM5 11h14M8 16h2m4 0h2M7 21l2-3m8 3-2-3"/></svg><span>Markets</span></button><button class="navitem" id="livePortfolioNav" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="15" rx="3"/><path d="M3 10h18m-12-4V4h6v2m-4 9h4"/></svg><span>Portfolio</span></button>';
       document.getElementById('liveLinesNav').onclick=()=>switchTab('lines');
       document.getElementById('livePortfolioNav').onclick=()=>switchTab('portfolio');
       const me=document.createElement('section');me.id='liveMe';me.hidden=true;main.appendChild(me);
@@ -343,6 +364,7 @@ window.SubwayLivePreview = {
       const brand=document.querySelector('header .brand');if(brand){brand.style.cursor='pointer';brand.setAttribute('role','button');brand.tabIndex=0;brand.onclick=()=>{if(state.token)switchTab('lines');};brand.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();if(state.token)switchTab('lines');}};}
       const panel=document.createElement('div');panel.id='livePurchase';panel.hidden=true;(restored?document.getElementById('overlays'):main).appendChild(panel);
       if(restored)restoreLines();
+      if(marketPageId)setupMarketPage();
       const fbBar=document.createElement('div');fbBar.id='liveFeedbackBar';fbBar.className='foot';fbBar.hidden=false;fbBar.style.display='block';fbBar.innerHTML='<button type="button" id="liveFbSend">Send Feedback</button> \u00b7 <button type="button" id="liveFbBug">Report an Issue</button> \u00b7 <button type="button" id="liveHowTo">How It Works</button>';main.appendChild(fbBar);
       fbBar.querySelector('#liveFbSend').onclick=()=>openFeedback('general_feedback');fbBar.querySelector('#liveFbBug').onclick=()=>openFeedback('bug');fbBar.querySelector('#liveHowTo').onclick=()=>showIntro(true);
       const notice=document.createElement('p');notice.id='liveTradeNotice';notice.setAttribute('role','status');main.insertBefore(notice,main.querySelector('.ticker'));
@@ -355,7 +377,7 @@ window.SubwayLivePreview = {
       finally{authSigningOut=false;if(button)button.disabled=false;}
     }
     function clearLocalSession(message){
-      authUserId=null;lineConfig.clear();configSignature='';selectedRoute='ALL';selectedType='All Types';
+      authUserId=null;lineConfig.clear();configSignature='';selectedRoute='ALL';selectedType='All Types';stationSearch?.reset();commutes=[];commuteStore=null;selectedCommute='';selectedStop='';commuteSignature='';stopCommuteMotion?.();stopCommuteMotion=null;document.getElementById('liveCommuteForm')?.remove();
       document.getElementById('livePurchase')?.remove();document.body.classList.remove('modal-open');
       const token=state.token;state.generation++;state.token=null;state.rows=[];state.board.clear();clearTimeout(state.toastTimer);const toastSlot=document.getElementById('toastSlot');if(toastSlot)toastSlot.innerHTML='';state.settlementSeen=null;state.expandedTickets.clear();state.evidenceTickets.clear();state.player=null;state.error='';state.updated=null;state.busy=false;state.tickets=null;state.portfolioError='';state.portfolioBusy=false;state.tab='lines';state.portfolioTab='active';state.txRows=null;state.txFilter='ALL';state.txBusy=false;state.txMore=false;state.txError='';state.txEpoch++;state.txExpanded.clear();state.txUpdated=0;state.purchase=null;state.purchaseBusy=false;state.notice='';state.rewards=null;state.referrals=null;state.avatarLine="6";state.receipts=null;state.avatarBusy=false;state.rewardInfo=false;state.meBusy=false;state.meError='';state.meDraft=null;state.accountEmail='';state.rewardBusy=false;state.socialEpoch++;state.socialBusy=false;state.crews=[];state.crewRows=[];state.rankRows=[];state.crewId=null;state.inviteCode='';state.crewSettings=false;state.socialError='';document.getElementById('liveSocialStyle')?.remove();document.getElementById('weeklyCelebrate')?.remove();
       document.getElementById('headerBalance').textContent='\u2014';signInView(message);
@@ -367,6 +389,21 @@ window.SubwayLivePreview = {
       return state.error?[]:state.rows.filter(r=>lineConfig.get(r.route)?.enabled===true&&Date.parse(r.lock_at)>now&&r.quotes.YES&&r.quotes.NO&&['YES','NO'].every(side=>Date.parse(r.quotes[side].quote_expires_at)+30000>now));
     }
     const tradable=r=>['YES','NO'].every(side=>Date.parse(r.quotes[side].quote_expires_at)>Date.now()+state.offset);
+    // Quotes are replaced in batches about every 30 s, with a few seconds between batches. Keep the last odds on the board
+    // through that gap. Buying still needs an unexpired quote: the ticket checks that separately.
+    const QUOTE_GAP_MS=15000;
+    const steady=(r,now)=>r.current!==false||now-(r.seen||0)<QUOTE_GAP_MS;
+    // The last markets seen in this tab. Opening a market shows these prices at once while the next ones load.
+    const MARKET_CACHE='sx_last_markets_v1';
+    function rememberMarkets(rows){try{sessionStorage.setItem(MARKET_CACHE,JSON.stringify({at:Date.now(),rows,lines:[...lineConfig.values()]}));}catch{}}
+    function rememberedMarkets(){
+      try{
+        const saved=JSON.parse(sessionStorage.getItem(MARKET_CACHE));
+        if(!saved||!Array.isArray(saved.rows)||!(Math.abs(Date.now()-saved.at)<45000))return [];
+        if(!lineConfig.size)applyLineConfig({lines:saved.lines});
+        return saved.rows.map(r=>({...r,current:false}));
+      }catch{return [];}
+    }
     function renderRows(){
       if(restored)return renderClassicRows();
       if(!state.token||!document.getElementById('liveCards')||state.tab!=='lines')return;
@@ -386,10 +423,10 @@ window.SubwayLivePreview = {
         if(!['test','p5_beta','lt_beta'].includes(r.environment)||!Object.hasOwn(routeColors,r.route_id)||r.route_id==='ALL'||!r.research_market_id||!['YES','NO'].includes(q.side)||!Number.isInteger(q.ask_ppm)||q.ask_ppm<1||q.ask_ppm>999999||!q.quote_id||!q.market_id||!Number.isFinite(Date.parse(q.quote_expires_at))||!Number.isFinite(Date.parse(q.lock_at)))continue;
         const originalCode=r.market_type||'NEXT_TRAIN',currentCode=q.current_market_type??originalCode;
         if(currentCode!==originalCode&&!(originalCode==='UPCOMING_TRAIN'&&currentCode==='NEXT_TRAIN')){invalid.add(q.market_id);continue;}
-        const next={market_id:q.market_id,question:r.question||q.market_name,station:r.station_name,direction:r.direction,route:r.route_id,type:typeLabel(currentCode),originalType:typeLabel(originalCode),lock_at:q.lock_at,quotes:{}};
+        const next={market_id:q.market_id,question:r.question||q.market_name,station:r.station_name,direction:r.direction,route:r.route_id,stop:r.stop_id,type:typeLabel(currentCode),originalType:typeLabel(originalCode),lock_at:q.lock_at,outcome_deadline:q.outcome_deadline,quotes:{}};
         if(!grouped.has(q.market_id))grouped.set(q.market_id,next);
         const m=grouped.get(q.market_id);
-        if(m.quotes[q.side]||['question','station','direction','route','type','originalType','lock_at'].some(k=>m[k]!==next[k])){invalid.add(q.market_id);continue;}
+        if(m.quotes[q.side]||['question','station','direction','route','stop','type','originalType','lock_at','outcome_deadline'].some(k=>m[k]!==next[k])){invalid.add(q.market_id);continue;}
         m.quotes[q.side]=q;
       }
       return [...grouped.values()].filter(r=>!invalid.has(r.market_id)&&r.quotes.YES&&r.quotes.NO);
@@ -419,6 +456,34 @@ window.SubwayLivePreview = {
       const current=visibleRows().find(r=>r.market_id===p.market.market_id)?.quotes[p.side];
       return !state.error&&current?.quote_id===p.quote.quote_id&&Date.parse(p.quote.quote_expires_at)>now&&Number.isInteger(p.stake)&&p.stake>=10&&p.stake<=250&&p.stake*100<=Number(state.player?.available_minor);
     }
+    // True while the player may carry on with a ticket, even for the few seconds when the last quote has expired and the
+    // next has not arrived. Nothing is bought on an expired quote: punchTicket waits for the next one.
+    function canPunch(p){
+      if(!p.quote)return false;
+      const row=visibleRows().find(r=>r.market_id===p.market.market_id);
+      return !state.error&&!!row?.quotes[p.side]&&steady(row,Date.now()+state.offset)&&Number.isInteger(p.stake)&&p.stake>=10&&p.stake<=250&&p.stake*100<=Number(state.player?.available_minor);
+    }
+    const PUNCH_WAIT_MS=12000;
+    function punchTicket(p){
+      if(state.purchase!==p||state.purchaseBusy||p.uncertain||p.failure||p.waiting||!canPunch(p))return;
+      if(purchaseValid(p)){submitPurchase();return;}
+      p.waiting={ask:p.quote.ask_ppm,until:Date.now()+PUNCH_WAIT_MS};
+      setPunching(true);updateClassic();
+      if(p.waiting)refresh();
+    }
+    function settlePunch(p,row){
+      const q=row?.quotes[p.side],action=window.SubwayMarketUI.quoteAction(p.waiting.ask,q,Date.now()+state.offset);
+      if(action==='wait'){
+        if(Date.now()<p.waiting.until)return;
+        p.waiting=null;resetFill();p.failure='No new price arrived. No Tokens deducted. Please try again.';
+        setTimeout(()=>{if(state.purchase===p&&p.failure&&!state.purchaseBusy){p.failure='';updateClassic();}},2500);
+        return;
+      }
+      const agreed=p.waiting.ask;p.waiting=null;
+      if(action==='ask'){priceOffer(p,q);return;}
+      p.improved=q.ask_ppm<agreed;p.quote=q;p.market=row;p.key=crypto.randomUUID();
+      submitPurchase();if(!state.purchaseBusy)resetFill();
+    }
     function updatePurchase(){
       if(restored)return updateClassic();
       const p=state.purchase;if(!p||!document.getElementById('livePunch'))return;
@@ -442,7 +507,7 @@ window.SubwayLivePreview = {
     function completePurchase(id,p,gen){
       state.purchaseBusy=false;p.uncertain=false;closePurchase();resetFill();if(restored)showClassicTrain(p.market.route);
       if(state.settlementSeen)state.settlementSeen.set(id,'OPEN');
-      showToast('Ticket punched! '+p.side+' | '+tokens(p.stake*100));
+      showToast('Ticket punched! '+p.side+(p.improved?' at a better price, '+fmt(p.quote.ask_ppm):'')+' | '+tokens(p.stake*100));
       // Update the Token count right away from what we know; do heavy re-renders after the train finishes.
       const prior=Number(state.player?.available_minor);
       if(Number.isFinite(prior))document.getElementById('headerBalance').textContent=((prior-p.stake*100)/100).toLocaleString('en-US',{maximumFractionDigits:0});
@@ -478,6 +543,7 @@ window.SubwayLivePreview = {
     async function refresh(){
       if(beta.full&&!beta.is_member)return;
       if(!state.token||state.busy||state.rewardBusy||document.hidden||state.tab!=='lines')return;
+      syncCommutes();
       const gen=state.generation,token=state.token;state.busy=true;
       
       try{
@@ -487,15 +553,16 @@ window.SubwayLivePreview = {
         if(state.tab!=='lines')return;
         state.player=players[0];
         applyLineConfig(config);
-        {const nowMs=Date.now()+state.offset,fresh=groupMarkets(rows),ids=new Set(fresh.map(r=>r.market_id));for(const r of fresh)r.seen=nowMs;
-          for(const r of state.rows)if(!ids.has(r.market_id)&&Date.parse(r.lock_at)>nowMs&&nowMs-(r.seen||0)<45000)fresh.push(r);
-          state.rows=fresh;}
+        {const nowMs=Date.now()+state.offset,fresh=groupMarkets(rows),ids=new Set(fresh.map(r=>r.market_id));for(const r of fresh){r.seen=nowMs;r.current=true;}
+          for(const r of state.rows)if(!ids.has(r.market_id)&&Date.parse(r.lock_at)>nowMs&&nowMs-(r.seen||0)<45000)fresh.push({...r,current:false});
+          state.rows=fresh;rememberMarkets(fresh);window.sxLog?.board(true,fresh);}
         state.board=new Map(state.rows.map(r=>[r.market_id,r]));
         state.updated=new Date(Date.now()+state.offset).toISOString();state.error='';
         document.getElementById('liveUser').textContent=state.player.username+' \u00b7 Beta';
         document.getElementById('headerBalance').textContent=(Number(state.player.available_minor)/100).toLocaleString('en-US',{maximumFractionDigits:0});
       }catch(e){
         if(gen!==state.generation)return;
+        window.sxLog?.board(false);
         if(e.status===401){state.error='Session temporarily unavailable. Reconnecting...';return;}
         state.error='Live data unavailable. Retrying automatically.';document.getElementById('headerBalance').textContent='\u2014';
       }finally{if(gen===state.generation){state.busy=false;renderRows();}}
@@ -507,12 +574,20 @@ window.SubwayLivePreview = {
     const completed=t=>['WON','LOST','VOIDED','CASHED_OUT'].includes(t.status);
     function scrollTop(smooth=false){window.scrollTo({top:0,left:0,behavior:smooth?'smooth':'instant'});document.scrollingElement?.scrollTo({top:0,left:0,behavior:smooth?'smooth':'instant'});}
     function switchTab(tab){
+      if(marketPageId&&document.getElementById('liveMarketPage')){
+        if(state.purchaseBusy||state.purchase?.uncertain)return;
+        if(tab==='lines'){leaveMarketPage();return;}
+        history.replaceState(null,'',marketHref());
+        closeMarketPage();
+      }
       const same=tab===state.tab;
       if(tab!=='lines'&&state.purchase){if(state.purchaseBusy||state.purchase.uncertain)return;closePurchase();}
       if(tab!=='crew'){state.crewSettings=false;document.getElementById('liveCrewSettings')?.close();}
       state.tab=tab;
+      main.toggleAttribute('data-account-page',tab!=='lines');
+      document.querySelectorAll('[data-lr-tab]').forEach(button=>button.setAttribute('aria-current',button.dataset.lrTab===tab?'page':'false'));
       scrollTop(same);
-      main.querySelector('.pagehead h1').textContent=({lines:'Lines',portfolio:'Portfolio',me:'Me',crew:'Crew',ranks:'Ranks'})[tab];
+      main.querySelector('.pagehead h1').textContent=({lines:'Markets',portfolio:'Portfolio',me:'Me',crew:'Crew',ranks:'Ranks'})[tab];
       main.querySelectorAll('[data-live-lines]').forEach(el=>el.hidden=tab!=='lines');
       main.querySelector('.ticker').hidden=tab!=='lines';
       document.getElementById('livePortfolio').hidden=tab!=='portfolio';document.getElementById('liveMe').hidden=tab!=='me';document.getElementById('liveCrew').hidden=tab!=='crew';document.getElementById('liveRanks').hidden=tab!=='ranks';
@@ -618,7 +693,7 @@ window.SubwayLivePreview = {
         const r=state.board.get(t.market_id), countdown=!done&&r&&status==='AWAITING'&&Date.parse(r.lock_at)>Date.now()?` \u00b7 Locks in ${lockText(r)}`:'';
         return `<div class="ticket" data-ticket="${id}"><div class="ticket-top">${classicBullet(t.route_id||'S','small')}<div class="txt"><h3>${question} \u00b7 <span class="pick-side">${safe(t.side)}</span></h3><p>${safe(t.station_name||'Subway market')} \u00b7 Risked ${cash(minor(t.stake_minor))}${countdown}</p></div><div class="right"><span class="badge ${badge}">${safe(status)}${t.status==='WON'?' <span style="color:#FFCB23">\u2605</span>':''}</span>${done?`<strong class="${tone(t.net_minor)}" style="margin-top:6px">${signedCash(t.net_minor)}</strong>`:''}</div></div><button class="ticket-expand" data-expand-ticket="${id}" aria-expanded="${expanded}">${expanded?'\u25be':'\u25b8'} Ticket Details</button>${expanded?`<div class="ticket-detail"><p>${question}</p>${detail('Your pick',safe(t.side)+' \u00b7 '+safe(fmt(t.ask_ppm)))}${detail('Risked',cash(minor(t.stake_minor)))}${detail(done?'Net':'Potential profit',signedCash(done?t.net_minor:minor(t.gross_win_minor)-minor(t.stake_minor)),done?tone(t.net_minor):'')}${detail(done?'Returned':'Potential return',cash(minor(done?t.returned_minor:t.gross_win_minor)))}${detail('Accepted',safe(dateTime(t.accepted_at)))}${done?detail('Closed',safe(dateTime(t.closed_at)))+`<details class="history-explain" data-evidence="${id}" ${ev?'open':''}><summary>How Was This Decided?</summary>${ticketEvidence(t)}</details>`:`<div class="notice">${status==='VERIFYING'?'Checking MTA arrival evidence.':status==='LOCKED'?'Market locked. Waiting for the result.':status==='SUSPENDED'?'Trading is temporarily paused. Your existing prediction remains active.':'Awaiting event lock.'} Results settle automatically when evidence is evaluated. Cash-out is not yet available.</div>`}${detail('Ticket #',safe(ticketRef(t.ticket_id)))}</div>`:''}</div>`;
       };
-      const markup=`<div class="summary-grid"><div class="summary-box"><small>Portfolio Value*</small><strong>${ready?cash(balance+risk):'\u2014'}</strong></div><div class="summary-box"><small>Available</small><strong>${cash(balance)}</strong></div><div class="summary-box"><small>At Risk</small><strong>${ready?cash(risk):'\u2014'}</strong></div></div><p class="intro-note">*Unresolved tickets are valued at their original stake, not a cash-out quote.</p><div class="segment tx-tabs" style="margin-top:18px"><button id="liveActive" class="${state.portfolioTab==='active'?'is-on':''}" aria-pressed="${state.portfolioTab==='active'}">Open &amp; Waiting${ready?' ('+active.length+')':''}</button><button id="liveHistory" class="${state.portfolioTab==='history'?'is-on':''}" aria-pressed="${state.portfolioTab==='history'}">History${ready?' ('+history.length+')':''}</button><button id="liveTransactions" class="${state.portfolioTab==='transactions'?'is-on':''}" aria-pressed="${state.portfolioTab==='transactions'}">Transactions</button></div>${state.portfolioTab==='transactions'?transactionMarkup(card):''}${state.portfolioTab!=='transactions'&&state.portfolioError?'<p role="status" class="notice">Portfolio refresh unavailable. Displayed values may be stale.</p>':''}${state.portfolioTab==='transactions'?'':!ready?'<div class="empty" role="status">Loading tickets\u2026</div>':selected.length?selected.map(card).join(''):`<div class="empty"><h3>No Tickets on the Tracks</h3><p>${state.portfolioTab==='active'?'Your next prediction is waiting in Lines.':'Settled and voided tickets will show up here.'}</p><button class="btn" id="exploreMarkets">Explore Markets \u2192</button></div>`}<p class="fineprint">Virtual Tokens only \u00b7 No real money</p>`;
+      const markup=`<div class="summary-grid"><div class="summary-box"><small>Portfolio Value*</small><strong>${ready?cash(balance+risk):'\u2014'}</strong></div><div class="summary-box"><small>Available</small><strong>${cash(balance)}</strong></div><div class="summary-box"><small>At Risk</small><strong>${ready?cash(risk):'\u2014'}</strong></div></div><p class="intro-note">*Unresolved tickets are valued at their original stake, not a cash-out quote.</p><div class="segment tx-tabs" style="margin-top:18px"><button id="liveActive" class="${state.portfolioTab==='active'?'is-on':''}" aria-pressed="${state.portfolioTab==='active'}">Open &amp; Waiting${ready?' ('+active.length+')':''}</button><button id="liveHistory" class="${state.portfolioTab==='history'?'is-on':''}" aria-pressed="${state.portfolioTab==='history'}">History${ready?' ('+history.length+')':''}</button><button id="liveTransactions" class="${state.portfolioTab==='transactions'?'is-on':''}" aria-pressed="${state.portfolioTab==='transactions'}">Transactions</button></div>${state.portfolioTab==='transactions'?transactionMarkup(card):''}${state.portfolioTab!=='transactions'&&state.portfolioError?'<p role="status" class="notice">Portfolio refresh unavailable. Displayed values may be stale.</p>':''}${state.portfolioTab==='transactions'?'':!ready?'<div class="empty" role="status">Loading tickets\u2026</div>':selected.length?selected.map(card).join(''):`<div class="empty"><h3>No Tickets on the Tracks</h3><p>${state.portfolioTab==='active'?'Your next prediction is waiting in Markets.':'Settled and voided tickets will show up here.'}</p><button class="btn" id="exploreMarkets">Explore Markets \u2192</button></div>`}<p class="fineprint">Virtual Tokens only \u00b7 No real money</p>`;
       if(el.dataset.rendered===markup)return;
       const focused=document.activeElement?.closest('[data-expand-ticket]');const focusedId=focused?.dataset.expandTicket;
       el.dataset.rendered=markup;el.innerHTML=markup;
@@ -641,6 +716,8 @@ window.SubwayLivePreview = {
       if(!previous)return;
       const settled=tickets.filter(t=>completed(t)&&previous.has(t.ticket_id)&&!['WON','LOST','VOIDED','CASHED_OUT'].includes(previous.get(t.ticket_id)));
       if(!settled.length)return;
+      const returned=settled.filter(t=>t.status==='WON'||t.status==='VOIDED').reduce((sum,t)=>sum+Math.max(0,Number(t.returned_minor)||0),0);
+      if(returned>0)liveUI?.showReward('+'+tokens(returned)+' returned');
       if(settled.length>1){showToast(`${settled.length} tickets settled \u00b7 ${settled.filter(t=>t.status==='WON').length} won, ${settled.filter(t=>t.status==='LOST').length} lost, ${settled.filter(t=>t.status==='VOIDED').length} refunded`);return;}
       const t=settled[0];showToast(t.status==='WON'?'Your ticket won! '+signed(t.net_minor):t.status==='VOIDED'?'Ticket voided \u00b7 '+tokens(t.returned_minor)+' refunded':t.status==='LOST'?'Ticket settled \u00b7 '+signed(t.net_minor):'Ticket settled');
     }
@@ -662,15 +739,24 @@ window.SubwayLivePreview = {
 
 
     const routeColors={ALL:'#3e526a','1':'#EE352E','2':'#EE352E','3':'#EE352E','4':'#00933C','5':'#00933C','6':'#00933C','7':'#B933AD',A:'#0039A6',C:'#0039A6',E:'#0039A6',B:'#FF6319',D:'#FF6319',F:'#FF6319',M:'#FF6319',G:'#6CBE45',J:'#996633',Z:'#996633',L:'#A7A9AC',N:'#FCCC0A',Q:'#FCCC0A',R:'#FCCC0A',W:'#FCCC0A',S:'#808183'};
-    let selectedRoute='ALL',selectedType='All Types',lineConfig=new Map(),configSignature='';
+    let selectedRoute='ALL',selectedType='All Types',lineConfig=new Map(),configSignature='',marketSearch='';
+    const marketMatchesSearch=(market,query)=>!query||`${market.question} ${market.station} ${market.direction} ${market.route}`.toLowerCase().includes(query.toLowerCase().trim());
+    const stationSearch=document.body.classList.contains('sx-live-redesign')&&window.SubwayCommuteStations?window.SubwayStationSearch?.create({data:window.SubwayCommuteStations,safe,badge:(line,size)=>classicBullet(line,size)}):null;
+    const searchField=id=>stationSearch?'<div id="'+id+'"></div>':'<label class="sx-market-search"><span>Search markets</span><input type="search" id="'+id+'" class="field" placeholder="Find a station or train"></label>';
+    const matchesSearch=(row,text)=>stationSearch?stationSearch.matches(row):marketMatchesSearch(row,text);
+    function searchEmptyBoard(box,route,clear){
+      const what=(route==='ALL'?'':'on the '+route+' ')+stationSearch.label(),signature='search '+what;if(box.dataset.signature===signature)return;box.dataset.signature=signature;
+      box.innerHTML='<h3>Nothing open '+safe(what)+' right now</h3><p>New markets show up here automatically.</p><button type="button" class="btn secondary small">See all markets</button>';
+      box.querySelector('button').onclick=clear;
+    }
     const typeLabel=t=>t==='NEXT_TRAIN'?'Next Train':t==='UPCOMING_TRAIN'?'Upcoming Train':String(t).toLowerCase().replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
     function availableMarketRows(){
-      // Use the latest successful snapshot; brief quote refreshes do not remove filters.
-      // Quotes still must pass visibleRows() before a prediction can be purchased.
+      // Use the latest successful snapshot; quote refreshes do not remove filters. Same 30 s window as the board
+      // (visibleRows), so a line never drops out of the picker while its cards are still showing.
       const now=Date.now()+state.offset;
       return state.rows.filter(r=>lineConfig.get(r.route)?.enabled===true &&
         Date.parse(r.lock_at)>now && r.quotes.YES && r.quotes.NO &&
-        ['YES','NO'].every(side=>Date.parse(r.quotes[side].quote_expires_at)+6000>now));
+        ['YES','NO'].every(side=>Date.parse(r.quotes[side].quote_expires_at)+30000>now));
     }
     function availableTypes(){return new Set(['All Types',...availableMarketRows().filter(r=>selectedRoute==='ALL'||r.route===selectedRoute).map(r=>r.type)]);}
     function applyLineConfig(config){
@@ -686,37 +772,444 @@ window.SubwayLivePreview = {
       if(!types.has(selectedType))selectedType='All Types';
       const allTypes=[...new Set(['All Types','Next Train','Upcoming Train','Beat the MTA','Rush Hour','Line Wars',...types])];
       const orderedRoutes=['ALL',...Object.keys(routeColors).filter(r=>r!=='ALL'&&routes.has(r))];
-      const signature=JSON.stringify([selectedRoute,selectedType,orderedRoutes.map(r=>[r,routeColors[r]]),allTypes.map(t=>[t,types.has(t)])]);
+      const signature=JSON.stringify([selectedRoute,selectedCommute,selectedType,orderedRoutes.map(r=>[r,routeColors[r]]),allTypes.map(t=>[t,types.has(t)])]);
       if(signature===configSignature&&el.querySelector('.routebar'))return;
       configSignature=signature;
       const routeScroll=el.querySelector('.routebar')?.scrollLeft||0,typeScroll=el.querySelector('.chiprow')?.scrollLeft||0;
-      el.innerHTML=`<div class="section-label"><h2>Choose Your Line</h2><span class="dashes"></span></div><div class="routebar" role="group" aria-label="Filter markets by subway line">${orderedRoutes.map(r=>`<button type="button" class="route-filter ${r===selectedRoute?'is-on':''}" data-route="${safe(r)}" aria-pressed="${r===selectedRoute}" aria-label="${r==='ALL'?'All lines':'Line '+safe(r)}">${classicBullet(r,r==='ALL'?'all':'')}</button>`).join('')}</div><div class="chiprow" role="group" aria-label="Filter markets by category">${allTypes.map(t=>`<button class="chip ${t===selectedType?'is-on':''}" data-type="${safe(t)}" aria-pressed="${t===selectedType}" ${types.has(t)?'':'disabled'}>${safe(t)}</button>`).join('')}</div>`;
+      el.innerHTML=`<div class="section-label"><h2>Choose Your Line</h2><span class="dashes"></span></div><div class="routebar" role="group" aria-label="Filter markets by subway line">${orderedRoutes.map(r=>`<button type="button" class="route-filter ${r===selectedRoute&&!selectedCommute?'is-on':''}" data-route="${safe(r)}" aria-pressed="${r===selectedRoute&&!selectedCommute}" aria-label="${r==='ALL'?'All lines':'Line '+safe(r)}">${classicBullet(r,r==='ALL'?'all':'')}</button>`).join('')}</div><div class="chiprow" role="group" aria-label="Filter markets by category">${allTypes.map(t=>`<button class="chip ${t===selectedType?'is-on':''}" data-type="${safe(t)}" aria-pressed="${t===selectedType}" ${types.has(t)?'':'disabled'}>${safe(t)}</button>`).join('')}</div>`;
       el.querySelector('.routebar').scrollLeft=routeScroll;el.querySelector('.chiprow').scrollLeft=typeScroll;
       el.querySelectorAll('button:not(:disabled)').forEach(b=>b.onclick=()=>{
+        if(b.dataset.route){selectedCommute='';selectedStop='';}
         if(b.dataset.route)selectedRoute=selectedRoute===b.dataset.route?'ALL':b.dataset.route;
         if(b.dataset.type)selectedType=selectedType===b.dataset.type?'All Types':b.dataset.type;
         renderLineFilters();renderClassicRows();
       });
     }
     const classicBullet=(r,size='')=>`<span class="roundel ${size}" style="--bg:${routeColors[r]||'#3e526a'};--fg:${['N','Q','R','W'].includes(r)?'#17253a':'#fff'}">${safe(r)}</span>`;
+    const liveUI=document.body.classList.contains('sx-live-redesign')?window.SubwayMarketUI?.create({safe,fmt,badge:classicBullet,routeColors,time}):null;
+    const marketPageParams=new URLSearchParams(location.search);
+    let marketPageId=liveUI&&restored?marketPageParams.get('market')||'':'';
+    let marketPageSide=['YES','NO'].includes(marketPageParams.get('side'))?marketPageParams.get('side'):null;
+    function marketHref(id,side){
+      const page=new URL(location.href);page.hash='';page.searchParams.delete('market');page.searchParams.delete('side');
+      if(id)page.searchParams.set('market',id);
+      if(id&&side)page.searchParams.set('side',side);
+      return page.href;
+    }
+    // A market opens inside the page that is already running, so its prices show at once. The address still changes, so
+    // links, reload and the browser's Back button work. history.state.sxBoard marks a market opened from the board.
+    let boardScroll=0;
+    const ticketBusy=()=>state.purchaseBusy||!!state.purchase?.uncertain;
+    const renderBoardRows=()=>{if(guest.on)guestRender();else renderRows();};
+    function showMarketPage(id,side){
+      dropMarketTicket();
+      marketPageId=id;marketPageSide=side||null;
+      setupMarketPage();renderBoardRows();scrollTop();
+    }
+    function openMarketPage(id,side){
+      if(ticketBusy())return;
+      boardScroll=window.scrollY;
+      history.pushState({sxBoard:true},'',marketHref(id,side));
+      showMarketPage(id,side);
+    }
+    function dropMarketTicket(){
+      state.purchase=null;guest.pick=null;
+      const panel=document.getElementById('livePurchase');
+      if(panel){panel.hidden=true;panel.innerHTML='';document.getElementById('overlays').appendChild(panel);}
+      document.getElementById('guestOverlay')?.remove();
+      document.getElementById('liveMarketPage')?.remove();
+      document.body.classList.remove('modal-open');
+    }
+    function closeMarketPage(){
+      dropMarketTicket();
+      marketPageId='';marketPageSide=null;document.title='Subway Exchange';
+    }
+    function leaveMarketPage(){
+      if(ticketBusy())return;
+      if(history.state?.sxBoard){history.back();return;}
+      history.replaceState(null,'',marketHref());
+      closeMarketPage();renderBoardRows();scrollTop();
+    }
+    window.addEventListener('popstate',()=>{
+      if(!liveUI||!restored)return;
+      const params=new URLSearchParams(location.search),id=params.get('market')||'';
+      if(id===marketPageId)return;
+      if(ticketBusy()){history.pushState({sxBoard:true},'',marketHref(marketPageId));return;} // never drop a ticket mid-purchase
+      const side=['YES','NO'].includes(params.get('side'))?params.get('side'):null;
+      if(!guest.on&&!state.token){marketPageId=id;marketPageSide=side;return;}
+      if(!id){closeMarketPage();renderBoardRows();window.scrollTo({top:boardScroll,behavior:'instant'});return;}
+      if(state.token&&state.tab!=='lines')switchTab('lines');
+      showMarketPage(id,side);
+    });
+    function setupMarketPage(){
+      const page=document.createElement('section');page.id='liveMarketPage';page.className='lr-market-page';
+      page.innerHTML='<button type="button" class="lr-market-page-close" aria-label="Close market"><span aria-hidden="true">×</span></button><p class="lr-market-page-status" role="status">Loading this market…</p>';
+      page.querySelector('button').onclick=leaveMarketPage;
+      main.prepend(page);
+    }
+    function syncMarketPage(rows,guestMode){
+      const page=document.getElementById('liveMarketPage');if(!page)return;
+      const ticket=guestMode?guest.pick:state.purchase;
+      if(ticket?.page)return;
+      const row=rows.find(item=>item.market_id===marketPageId);
+      const status=page.querySelector('.lr-market-page-status');
+      if(!row){
+        status.hidden=false;
+        const loaded=guestMode?guest.loaded:!!state.updated,error=guestMode?guest.error:state.error;
+        status.textContent=error?'Live prices are unavailable. Checking again automatically.':loaded&&!rows.length?'Getting the latest odds…':loaded?'This market is closed or no longer available.':'Loading this market…';
+        return;
+      }
+      status.hidden=true;
+      document.title=`${row.station||row.route} | Subway Exchange`;
+      if(guestMode)guestOpen(row,marketPageSide,true);
+      else openClassic(row,marketPageSide,true);
+    }
+    function placeMarketPageTicket(host,detail){
+      const page=document.getElementById('liveMarketPage');
+      const container=detail?page:document.getElementById('overlays');
+      if(container&&host.parentElement!==container)container.appendChild(host);
+      if(page){
+        const status=page.querySelector('.lr-market-page-status');
+        status.hidden=detail;
+        if(!detail)status.textContent='Reviewing your ticket…';
+      }
+      document.body.classList.toggle('modal-open',!detail);
+    }
     function tokenMark(){return '<svg class="mini-token" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18.5" fill="#FFCB23"/><circle cx="20" cy="20" r="13.5" fill="none" stroke="#B78308" stroke-width="2"/></svg>';}
     const cash=n=>Number.isFinite(n)?`<span class="money-inline">${tokenMark()}<span>${(n/100).toLocaleString('en-US',{maximumFractionDigits:0})}</span></span>`:'\u2014';
     const lockText=r=>{const n=Math.max(0,Math.ceil((Date.parse(r.lock_at)-Date.now()-state.offset)/1000));return Math.floor(n/60)+':'+String(n%60).padStart(2,'0');};
     function restoreLines(){
       const sections=main.querySelectorAll('[data-live-lines]');
       sections[0].classList.add('filters-section');
+      setupCommutes(sections[0]);
+      if(liveUI){const featured=document.createElement('section');featured.id='boardFeatured';featured.dataset.liveLines='true';featured.className='lr-featured';featured.hidden=true;sections[0].before(featured);}
       renderLineFilters();
-      sections[1].innerHTML='<p id="liveStatus" class="fineprint" role="status"></p><div id="liveCards"></div><p class="intro-note">Live beta markets. Available lines and types update automatically.</p><button id="liveRefresh" class="tiny-action">Refresh</button>';
+      sections[1].innerHTML='<div class="sx-market-tools">'+searchField('liveMarketSearch')+'<button id="liveRefresh" class="tiny-action">Refresh</button></div><p id="liveStatus" class="fineprint" role="status"></p><div id="liveCards"></div><p class="intro-note">Live beta markets. Available lines and types update automatically.</p>';
+      const search=document.getElementById('liveMarketSearch');
+      if(stationSearch){
+        const pick=route=>{selectedCommute='';selectedStop='';selectedRoute=route;selectedType='All Types';renderClassicRows();};
+        stationSearch.mount(search,{rows:availableMarketRows,onStation:()=>pick('ALL'),onLine:pick,onChange:()=>renderClassicRows()});
+      }else{search.value=marketSearch;search.oninput=()=>{marketSearch=search.value;renderClassicRows();};}
       document.getElementById('liveRefresh').onclick=()=>refresh();
-      const style=document.createElement('style');style.textContent='[hidden]{display:none!important}.route-filter:disabled,.chip:disabled{opacity:.4;cursor:not-allowed}#livePurchase .rh-swipe{touch-action:none}#livePurchase .rh-swipe[aria-disabled="true"]{opacity:.5;pointer-events:none}';document.head.appendChild(style);
+      const style=document.createElement('style');style.textContent='[hidden]{display:none!important}.route-filter:disabled,.chip:disabled{opacity:.4;cursor:not-allowed}#livePurchase .rh-swipe{touch-action:none}#livePurchase .rh-swipe[aria-disabled="true"]{opacity:.5;pointer-events:none}.commute-chip{display:inline-flex;align-items:center;gap:7px;min-height:44px;font-size:13px}.commute-chip .roundel,.commute-leg-head .roundel{margin:0}.commute-chip b{opacity:.75}.commute-bullets{display:inline-flex;gap:3px}.commute-add{border-style:dashed}.commute-hint{margin:6px 0 9px;color:var(--muted);font-size:13px;line-height:1.45}.commute-map{margin-top:10px;border:1px solid #314960;border-radius:13px;background:#0e2338;padding:12px 0 4px}.commute-map>.commute-hint{margin-inline:14px}.commute-map-head{display:flex;align-items:center;gap:8px;padding:0 14px 10px;flex-wrap:wrap}.commute-map-head strong{flex:1 1 180px;font-size:15px;line-height:1.3}@media(max-width:600px){.commute-map-head strong{flex-basis:100%}}.commute-map .tiny-action,.commute-edit .tiny-action{min-height:36px;font-size:12px}.commute-strip{display:grid;gap:8px;padding:0 0 8px}.commute-leg{min-width:0}.commute-leg+.commute-leg{border-top:1px dashed #46637b;padding-top:8px}.commute-leg-head{display:flex;align-items:center;gap:4px;font-size:12px;font-weight:700;color:#c9d4df;min-height:28px;padding:0 14px;flex-wrap:wrap}.commute-leg-head span:last-child{margin-left:4px}.commute-leg-head em{font-style:normal;color:var(--gold2)}.commute-stops{display:flex;overflow-x:auto;padding:0 8px;scrollbar-width:thin;scrollbar-color:#58748d transparent;overscroll-behavior-x:contain}.commute-stop{position:relative;flex:1 0 80px;max-width:130px;padding:34px 4px 8px;border:0;border-radius:10px;background:none;color:#f6f2e7;font:inherit;font-size:12px;line-height:1.25;text-align:center;display:flex;flex-direction:column;align-items:center;gap:4px}.commute-stop:before{content:"";position:absolute;top:15px;left:0;right:0;height:6px;background:var(--train)}.commute-stop:first-child:before{left:50%}.commute-stop:last-child:before{right:50%}.commute-stop:only-child:before{display:none}.commute-stop i{position:absolute;top:11px;left:50%;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#0e2338;border:3px solid #f6f2e7;box-sizing:border-box}.commute-stop.is-end i{top:8px;width:20px;height:20px;margin-left:-10px;background:#f6f2e7;border-color:#0e2338;box-shadow:0 0 0 2px #f6f2e7}.commute-stop.is-end span{font-weight:800}.commute-stop span{overflow-wrap:anywhere}.commute-stop b{color:var(--gold2);font-size:12px;white-space:nowrap}.commute-stop:disabled{color:#a6b6c7;cursor:default;opacity:1}.commute-stop:not(:disabled):hover{background:#1b3650}.commute-stop.is-on{background:#27405a;box-shadow:inset 0 0 0 2px var(--gold)}.commute-stop:focus-visible{outline:2px solid var(--gold2);outline-offset:-2px}.commute-edit{position:relative;min-width:0;margin:0 0 12px;padding:10px 12px 12px 18px;border:1px solid #38536a;border-left:6px solid var(--train);border-radius:12px}.commute-edit legend{float:left;width:100%;padding:0 84px 0 0;font-size:15px;font-weight:800;line-height:1.35;min-height:40px;display:flex;align-items:center}.commute-edit legend~*{clear:both}.commute-edit .commute-drop{position:absolute;top:6px;right:8px}.commute-lines{display:flex;flex-wrap:wrap;gap:4px}.commute-lines .is-off .roundel{opacity:.5}.commute-picked{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;color:#c9d4df}.commute-picked span:not(.roundel){flex:1}#liveCommuteForm .field{min-height:46px}#liveCommuteForm #commuteError{color:#ffb5b5;min-height:20px;margin:8px 0;font-size:13px}#boardEmpty .btn{margin-top:4px}.app #main>:is(#livePortfolio,#liveCrew,#liveRanks,#liveMe){max-width:760px}@media(min-width:700px){.commute-stops{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));row-gap:10px;overflow:visible}.commute-stop{max-width:none}}@media(min-width:951px){#liveCards .cards{grid-template-columns:repeat(2,minmax(0,1fr))}}';document.head.appendChild(style);
+    }
+    // --- Saved commutes: rules and storage are in commutes.js; this is the UI on the Lines tab. ---
+    const commuteApi=window.SubwayCommutes||null;
+    let commutes=[],commuteStore=null,commuteCheckAt=0,selectedCommute='',selectedStop='',commuteSignature='',stopCommuteMotion=null;
+    const subwayFeedBase='https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/nyct%2F';
+    const subwayFeeds=new Map([
+      ['gtfs',['1','2','3','4','5','6','7','S']],['gtfs-ace',['A','C','E','S']],['gtfs-bdfm',['B','D','F','M','S']],
+      ['gtfs-g',['G']],['gtfs-jz',['J','Z']],['gtfs-l',['L']],['gtfs-nqrw',['N','Q','R','W']],
+    ]);
+    const trainFeeds=new Map(),trackedCommutes=new WeakMap();
+    let gtfsDecoder;
+    async function loadTrainPositions(feed){
+      const control=new AbortController(),timer=setTimeout(()=>control.abort(),8000);
+      try{
+        gtfsDecoder??=import('https://cdn.jsdelivr.net/npm/gtfs-realtime-bindings@2.0.0/+esm')
+          .then(module=>module.default.transit_realtime.FeedMessage)
+          .catch(error=>{gtfsDecoder=null;throw error;});
+        const [decoder,response]=await Promise.all([gtfsDecoder,fetch(subwayFeedBase+feed,{signal:control.signal,credentials:'omit'})]);
+        if(!response.ok)return null;
+        const message=decoder.decode(new Uint8Array(await response.arrayBuffer()));
+        window.sxLog?.trains(feed,Number(message.header?.timestamp)*1000);
+        return commuteApi.feedPositions(message);
+      }catch{return null;}
+      finally{clearTimeout(timer);}
+    }
+    function refreshCommutePositions(commute,panel){
+      const now=Date.now(),prior=trackedCommutes.get(panel);
+      if(document.hidden||prior?.next>now)return;
+      const tracking={next:now+20000,previous:prior?.previous||[]};
+      trackedCommutes.set(panel,tracking);
+      const routes=commuteApi.routesOf(commute);
+      const feeds=[...subwayFeeds].filter(([,services])=>services.some(route=>routes.includes(route)));
+      Promise.all(feeds.map(async ([name,services])=>{
+        let entry=trainFeeds.get(name);
+        if(!entry||entry.until<=now){entry={until:now+18000,promise:loadTrainPositions(name)};trainFeeds.set(name,entry);}
+        return {services,positions:await entry.promise};
+      })).then(results=>{
+        if(!panel.isConnected||trackedCommutes.get(panel)!==tracking)return;
+        const legs=commute.legs.map((leg,index)=>{
+          const covered=results.filter(({services,positions})=>positions&&services.some(route=>leg.routes.includes(route)));
+          const position=commuteApi.positionForLeg(leg,covered.flatMap(item=>item.positions),tracking.previous[index]);
+          return {position,available:!!covered.length};
+        });
+        tracking.previous=legs.map(({position})=>position?.id);
+        liveUI.updateCommuteTrains(panel,legs);
+      });
+    }
+    const activeCommute=()=>commutes.find(c=>c.id===selectedCommute)||null;
+    const inGame=r=>lineConfig.get(r)?.enabled===true;
+    const listWords=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
+    const plural=(n,word)=>n+' '+word+(n===1?'':'s');
+    // selectedStop is '' for the whole commute, or leg number and stop ID, such as "0:631".
+    const onCommute=(c,r)=>{const at=commuteApi.locate(c,r);return !!at&&(!selectedStop||selectedStop===at.leg+':'+at.stop);};
+    function setupCommutes(filters){
+      if(!commuteApi)return;
+      stopCommuteMotion?.();stopCommuteMotion=null;
+      commuteStore=commuteApi.createStore({storage:localStorageSafe(),userId:authUserId,call:(name,args)=>rpc(name,state.token,args),newId:()=>crypto.randomUUID()});
+      commuteCheckAt=0;commutes=commuteStore.list();selectedCommute='';selectedStop='';commuteSignature='';
+      const el=document.createElement('section');el.id='liveCommutes';el.className='shell-section';el.dataset.liveLines='true';
+      el.innerHTML='<div class="section-label"><h2>My Commutes</h2><span class="dashes"></span></div><p class="commute-hint">Save your trip, transfers included, to see markets at stops along the way.</p><div class="chiprow" role="group" aria-label="Filter markets by saved commute"></div><div data-commute-map></div>';
+      el.onclick=handleCommuteClick;
+      filters.before(el);renderCommutes();
+    }
+    function localStorageSafe(){try{return window.localStorage;}catch{return null;}}
+    function showCommutes(){
+      commutes=commuteStore.list();
+      if(selectedCommute&&!activeCommute()){selectedCommute='';selectedStop='';}
+      if(selectedStop&&!commuteStops(activeCommute()).includes(selectedStop))selectedStop='';
+      renderClassicRows();
+    }
+    const commuteStops=c=>c.legs.flatMap((l,i)=>commuteApi.legRide(l).stops.map(s=>i+':'+s));
+    // Loads the account's commutes, then looks for changes from other devices every few minutes while the Lines tab is open.
+    async function syncCommutes(){
+      const store=commuteStore;if(!store||Date.now()<commuteCheckAt)return;
+      commuteCheckAt=Infinity;let wait=300000;
+      try{
+        const {left}=await store.sync();if(store!==commuteStore)return;
+        if(left)showToast('Your account is full, so '+plural(left,'commute')+' from this browser could not be added.');
+        showCommutes();
+      }catch{wait=30000;}
+      finally{if(store===commuteStore)commuteCheckAt=Date.now()+wait;}
+    }
+    // Runs one change and returns '' or what went wrong, in words for the player. Returns null if they signed out meanwhile.
+    async function changeCommutes(run){
+      const store=commuteStore;
+      try{await run(store);return store===commuteStore?'':null;}
+      catch(e){
+        if(store!==commuteStore)return null;
+        if(e.reason==='storage')return 'This browser is blocking storage, so the change could not be saved.';
+        if(/limit reached/i.test(e.detail||'')){commuteCheckAt=0;syncCommutes();return 'Your account already has '+commuteApi.MAX+' commutes. Remove one first.';}
+        return 'Could not save the change. Check your connection and try again.';
+      }
+    }
+    function commuteMap(c){
+      const first=c.legs[0],last=c.legs[c.legs.length-1],name=s=>safe(commuteApi.stationName(s));
+      return '<div class="commute-map"><div class="commute-map-head"><strong>'+(first.to?name(first.from)+' to '+name(last.to):name(first.from))+'</strong><div class="commute-map-actions">'+
+        (commuteApi.reverse(c)?'<button type="button" class="tiny-action" data-commute-key="reverse">Switch direction</button>':'')+'<button type="button" class="tiny-action" data-commute-key="edit">Edit</button></div></div>'+
+        '<div class="commute-selection" hidden><span></span><a href="#liveCards">View markets</a><button type="button" class="tiny-action" data-commute-key="clear-stop">All stops</button></div>'+
+        '<div class="commute-strip" role="group" aria-label="Stations on this commute">'+c.legs.map((l,i)=>{
+          const trip=commuteApi.legRide(l),off=l.routes.filter(r=>!inGame(r));
+          const direction=safe(commuteApi.directionLabel(l.from,trip.dir));
+          return '<div class="commute-leg" style="--train:'+(routeColors[l.routes[0]]||'#3e526a')+'">'+
+            (i?'<p class="commute-transfer">Transfer at '+name(l.from)+'</p>':'')+
+            '<div class="commute-leg-head">'+l.routes.map(r=>classicBullet(r,'small')).join('')+'<span>'+direction+(off.length?' \u00b7 <em>'+(off.length===l.routes.length?'':safe(off.join(', '))+' ')+'not in the game yet</em>':'')+'</span>'+
+            (liveUI?'<div class="commute-scroll-controls" hidden><button type="button" data-commute-scroll="-1" aria-label="Previous stops on '+safe(l.routes[0])+'">‹</button><button type="button" data-commute-scroll="1" aria-label="More stops on '+safe(l.routes[0])+'">›</button></div>':'')+
+            '</div>'+(liveUI?'<div class="commute-train-status"><span>Checking live train positions…</span><button type="button" hidden>Find train</button></div>':'')+'<div class="commute-track"><div class="commute-stops">'+(liveUI?'<span class="commute-train" aria-hidden="true"></span>':'')+
+            trip.stops.map(s=>'<button type="button" class="commute-stop'+(s===l.from||s===l.to?' is-end':'')+'" data-commute-key="stop:'+i+':'+safe(s)+'"><i aria-hidden="true"></i><span>'+name(s)+'</span><b hidden></b></button>').join('')+'</div></div></div>';
+        }).join('')+'</div>'+(first.to?'':'<p class="commute-hint">Edit this commute to add where you get off, and it will show every station on the way.</p>')+'</div>';
+    }
+    function renderCommutes(){
+      const el=document.getElementById('liveCommutes');if(!el)return;
+      const rows=state.error?[]:visibleRows().filter(r=>r.current!==false&&tradable(r));
+      const items=commutes.map(c=>({c,n:rows.filter(r=>commuteApi.matches(c,r)).length}));
+      const active=activeCommute(),chips=el.querySelector('.chiprow'),map=el.querySelector('[data-commute-map]');
+      const signature=JSON.stringify(commutes.map(c=>[c,c.legs.map(l=>routeColors[l.routes[0]])]));
+      if(signature!==commuteSignature){
+        commuteSignature=signature;
+        const focused=chips.contains(document.activeElement)?document.activeElement.dataset.commuteKey:null,scroll=chips.scrollLeft;
+        el.querySelector(':scope > .commute-hint').hidden=!!commutes.length;
+        chips.innerHTML=commutes.map(c=>'<button type="button" class="chip commute-chip" data-commute-key="'+safe(c.id)+'"><span class="commute-bullets" aria-hidden="true">'+c.legs.map(l=>classicBullet(l.routes[0],'small')).join('')+'</span><span>'+safe(c.name)+'</span><b></b></button>').join('')+
+          (commutes.length<commuteApi.MAX?'<button type="button" class="chip commute-chip commute-add" data-commute-key="add">+ Add commute</button>':'');
+        chips.scrollLeft=scroll;
+        if(focused)[...chips.children].find(b=>b.dataset.commuteKey===focused)?.focus({preventScroll:true});
+      }
+      items.forEach(({c,n},index)=>{
+        const chip=chips.children[index],on=c.id===selectedCommute;
+        if(chip.getAttribute('aria-pressed')!==String(on)){
+          chip.classList.toggle('is-on',on);chip.setAttribute('aria-pressed',String(on));
+        }
+        const badge=chip.querySelector('b');
+        if(badge.textContent!==String(n)){
+          badge.textContent=n;chip.setAttribute('aria-label',c.name+', '+commuteApi.describe(c)+', '+plural(n,'open market'));
+        }
+      });
+      const tripKey=active?JSON.stringify([active.id,active.legs]):'';
+      const mapKey=active?JSON.stringify([tripKey,commuteApi.routesOf(active).map(r=>[routeColors[r],inGame(r)])]):'';
+      if(map.dataset.key!==mapKey){
+        const focused=map.contains(document.activeElement)?document.activeElement.dataset.commuteKey:null;
+        const reveal=map.dataset.trip!==tripKey;
+        const scroll=reveal?[]:[...map.querySelectorAll('.commute-stops')].map(strip=>strip.scrollLeft);
+        stopCommuteMotion?.();stopCommuteMotion=null;
+        map.dataset.key=mapKey;
+        map.dataset.trip=tripKey;
+        const previous=map.firstElementChild;
+        if(!active&&previous&&liveUI&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+          previous.inert=true;previous.style.overflow='hidden';
+          previous.animate([{height:`${previous.offsetHeight}px`,opacity:getComputedStyle(previous).opacity},{height:'0px',marginTop:'0px',opacity:0}],{duration:220,easing:'ease-out',fill:'both'}).onfinish=()=>previous.remove();
+        }else map.innerHTML=active?commuteMap(active):'';
+        if(active){
+          map.querySelectorAll('.commute-stops').forEach((strip,index)=>{if(scroll[index])strip.scrollLeft=scroll[index];});
+          stopCommuteMotion=liveUI?.enhanceCommuteMap(map.firstElementChild,reveal);
+        }
+        if(focused)[...map.querySelectorAll('[data-commute-key]')].find(b=>b.dataset.commuteKey===focused)?.focus({preventScroll:true});
+      }
+      if(!active)return;
+      const open=new Map();
+      for(const row of rows){const at=commuteApi.locate(active,row);if(at){const key=at.leg+':'+at.stop;open.set(key,(open.get(key)||0)+1);}}
+      for(const stop of map.querySelectorAll('.commute-stop')){
+        const key=stop.dataset.commuteKey.slice(5),count=open.get(key)||0,on=selectedStop===key;
+        if(stop.dataset.count===String(count)&&stop.getAttribute('aria-pressed')===String(on))continue;
+        stop.dataset.count=count;
+        stop.classList.toggle('is-on',on);
+        stop.setAttribute('aria-pressed',String(on));
+        stop.setAttribute('aria-label',stop.querySelector('span').textContent+', '+plural(count,'open market'));
+        stop.disabled=!count&&!on;
+        const badge=stop.querySelector('b');badge.hidden=!count;badge.textContent=count?count+' open':'';
+      }
+      const selection=map.querySelector('.commute-selection');
+      selection.hidden=!selectedStop;
+      if(selectedStop){
+        const station=commuteApi.stationName(selectedStop.split(':')[1]);
+        const label=selection.querySelector('span'),value=station+' · '+plural(open.get(selectedStop)||0,'open market');
+        if(label.textContent!==value)label.textContent=value;
+      }
+      if(liveUI)refreshCommutePositions(active,map.firstElementChild);
+    }
+    function handleCommuteClick(event){
+      const button=event.target.closest('button[data-commute-key]');
+      if(!button||button.disabled)return;
+      const key=button.dataset.commuteKey;
+      if(key==='add')return openCommuteForm();
+      if(key==='edit')return openCommuteForm(activeCommute());
+      if(key==='reverse'){
+        const back=commuteApi.reverse(activeCommute());button.disabled=true;
+        changeCommutes(store=>store.put(back)).then(problem=>{if(problem===null)return;if(button.isConnected)button.disabled=false;if(problem){showToast(problem);return;}commutes=commuteStore.list();if(selectedCommute===back.id)selectCommute(back.id);else renderClassicRows();});
+        return;
+      }
+      if(key==='clear-stop'||key.startsWith('stop:')){
+        const previous=selectedStop,stop=key.slice(5);selectedStop=key==='clear-stop'||selectedStop===stop?'':stop;
+        renderClassicRows();
+        if(key==='clear-stop'){
+          const section=button.closest('#liveCommutes');
+          const previousStop=[...section.querySelectorAll('.commute-stop')].find(item=>item.dataset.commuteKey==='stop:'+previous&&!item.disabled);
+          (previousStop||section.querySelector('.commute-chip.is-on'))?.focus({preventScroll:true});
+        }else if(selectedStop&&button.isConnected)liveUI?.focusCommuteStop(button);
+        return;
+      }
+      selectCommute(selectedCommute===key?'':key);
+      button.scrollIntoView({ block:'nearest',inline:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth' });
+    }
+    function selectCommute(id){selectedCommute=id;selectedStop='';selectedRoute='ALL';selectedType='All Types';renderClassicRows();}
+    function renderEmptyBoard(box){
+      const c=activeCommute(),stop=c&&selectedStop?commuteApi.stationName(selectedStop.split(':')[1]):'',routes=c?commuteApi.routesOf(c):[],off=routes.filter(r=>!inGame(r));
+      const signature=JSON.stringify([c,stop,off,!!state.error,!!state.updated]);
+      if(box.dataset.signature===signature)return;
+      box.dataset.signature=signature;
+      if(!c||state.error||!state.updated){box.innerHTML=classicBullet(c?routes[0]:'6')+'<h3>No Trains on This Track</h3><p>Checking for live markets...</p>';return;}
+      box.innerHTML='<h3>Nothing open '+(stop?'at '+safe(stop):'for '+safe(c.name))+'</h3>'+(off.length?'<p>The '+safe(listWords(off))+(off.length===1?' train is':' trains are')+' not in the game yet.</p>':'')+(off.length<routes.length?'<p>New markets show up here automatically.</p>':'')+'<button type="button" class="btn secondary small">'+(stop?'See the whole commute':'See all markets')+'</button>';
+      box.querySelector('button').onclick=()=>selectCommute(stop?c.id:'');
+    }
+    function closeCommuteForm(){const host=document.getElementById('liveCommuteForm');if(!host)return;host.remove();document.body.classList.remove('modal-open');document.querySelector('#liveCommutes [data-commute-key="'+(selectedCommute?'edit':'add')+'"]')?.focus({preventScroll:true});}
+    function openCommuteForm(existing=null){
+      if(!state.token||state.purchase||document.getElementById('liveCommuteForm'))return;
+      const blank=(routes=[],from='')=>({routes,from,to:''});
+      const legs=existing?existing.legs.map(l=>({routes:[...l.routes],from:l.from,to:l.to||''})):[blank(commuteApi.lines.includes(selectedRoute)?[selectedRoute]:[])];
+      const id=existing?.id||crypto.randomUUID();
+      const host=document.createElement('div');host.id='liveCommuteForm';
+      host.innerHTML='<div class="backdrop" data-close></div><section class="modal" role="dialog" aria-modal="true" aria-labelledby="commuteTitle"><div class="modal-head"><h2 id="commuteTitle">'+(existing?'Edit commute':'Add a commute')+'</h2><button type="button" class="modal-close" data-close aria-label="Close">&times;</button></div><form novalidate>'+
+        '<div id="commuteLegs"></div>'+
+        '<label class="form-label" for="commuteName">Name (optional)</label><input class="field" id="commuteName" maxlength="'+commuteApi.NAME_MAX+'" placeholder="Work, Home, Class..." autocomplete="off">'+
+        '<p id="commuteError" role="alert"></p><button class="btn fill">Save commute</button>'+(existing?'<button type="button" class="auth-link" id="commuteDelete">Remove this commute</button>':'')+
+        '<p>'+(commuteStore.place()==='browser'?'Saved in this browser only, so it will not appear on your other devices.':'Saved to your account, so it appears wherever you sign in.')+'</p></form></section>';
+      document.body.appendChild(host);document.body.classList.add('modal-open');
+      const $=s=>host.querySelector(s),box=$('#commuteLegs'),name=$('#commuteName'),error=$('#commuteError');
+      name.value=existing?.name||'';
+      const options=(stops,value)=>stops.map(s=>'<option value="'+safe(s.stop)+'"'+(s.stop===value?' selected':'')+'>'+safe(s.label)+'</option>').join('');
+      const lineButtons=(i,list)=>'<div class="commute-lines" role="group" aria-label="Line for train '+(i+1)+'">'+list.map(r=>'<button type="button" class="route-filter'+(inGame(r)?'':' is-off')+'" data-f="line:'+i+':'+safe(r)+'" aria-label="Line '+safe(r)+(inGame(r)?'':', not in the game yet')+'">'+classicBullet(r)+'</button>').join('')+'</div>'+(list.every(inGame)?'':'<p class="commute-hint">Faded lines are not in the game yet. You can still save them.</p>');
+      const transfers=i=>commuteApi.transfersAt(legs[i-1].to).filter(t=>!legs[i-1].routes.includes(t.route));
+      const legHtml=(l,i)=>{
+        const route=l.routes[0],also=l.to?commuteApi.alsoFor(route,l.from,l.to):[],trip=l.to?commuteApi.legRide(l):null,groups=route&&l.from?commuteApi.destinationsFor(route,l.from):[];
+        return '<fieldset class="commute-edit" style="--train:'+(route?routeColors[route]||'#3e526a':'#4c677c')+'"><legend>'+(i?'Transfer at '+safe(commuteApi.stationName(legs[i-1].to)):'First train')+'</legend>'+
+          (i&&i===legs.length-1?'<button type="button" class="tiny-action commute-drop" data-f="drop:'+i+'">Remove</button>':'')+
+          (!route?'<span class="form-label">Which line?</span>'+lineButtons(i,i?transfers(i).map(t=>t.route):commuteApi.lines):
+            '<div class="commute-picked">'+l.routes.map(r=>classicBullet(r)).join('')+'<span>'+(trip?safe(commuteApi.directionLabel(l.from,trip.dir))+' \u00b7 '+plural(trip.stops.length-1,'stop'):safe(route)+' train')+'</span><button type="button" class="tiny-action" data-f="change:'+i+'">Change line</button></div>'+
+            (i?'':'<label class="form-label" for="commuteFrom0">Get on at</label><select class="field" id="commuteFrom0" data-f="from:0"><option value="">Choose a station</option>'+options(commuteApi.stationsFor(route),l.from)+'</select>')+
+            '<label class="form-label" for="commuteTo'+i+'">Get off at</label><select class="field" id="commuteTo'+i+'" data-f="to:'+i+'"'+(l.from?'':' disabled')+'><option value="">'+(l.from?'Choose a station':'Choose where you get on first')+'</option>'+groups.map(g=>'<optgroup label="'+safe(g.label)+'">'+options(g.stops,l.to)+'</optgroup>').join('')+'</select>'+
+            (also.length?'<span class="form-label">Also ride these? They make the same trip.</span><div class="commute-lines" role="group" aria-label="Other lines for this trip">'+also.map(r=>{const on=l.routes.includes(r);return '<button type="button" class="chip commute-chip'+(on?' is-on':'')+'" data-f="also:'+i+':'+safe(r)+'" aria-pressed="'+on+'" aria-label="Line '+safe(r)+'">'+classicBullet(r,'small')+(on?'Added':'Add')+'</button>';}).join('')+'</div>':''))+'</fieldset>';
+      };
+      // A later train only makes sense while it still starts where the one before it ends.
+      const dropBroken=()=>{
+        const at=legs.findIndex((l,i)=>i&&(!legs[i-1].to||!commuteApi.connects(legs[i-1].to,l.from||legs[i-1].to)||(l.routes.length&&l.routes.some(r=>legs[i-1].routes.includes(r)))));
+        if(at<0)return;
+        const lost=legs.splice(at).filter(l=>l.routes.length);
+        if(lost.length)error.textContent='Removed the '+listWords(lost.map(l=>l.routes[0]))+' because it no longer connects.';
+      };
+      const render=focus=>{
+        const last=legs[legs.length-1],more=last.to&&legs.length<commuteApi.MAX_LEGS,can=more&&commuteApi.transfersAt(last.to).some(t=>!last.routes.includes(t.route));
+        box.innerHTML=legs.map(legHtml).join('')+(can?'<button type="button" class="btn secondary fill" data-f="add">+ Add a transfer at '+safe(commuteApi.stationName(last.to))+'</button>':more?'<p class="commute-hint">There is no free transfer at '+safe(commuteApi.stationName(last.to))+'.</p>':'');
+        if(focus)(box.querySelector('[data-f="'+focus+'"]')||box.querySelector('[data-f^="'+focus+'"]'))?.focus();
+      };
+      const fixAlso=l=>{const ok=l.to?commuteApi.alsoFor(l.routes[0],l.from,l.to):[];l.routes=l.routes.filter((r,i)=>!i||ok.includes(r));};
+      box.onclick=e=>{
+        const b=e.target.closest('button[data-f]');if(!b)return;
+        const key=b.dataset.f,[what,n,r]=key.split(':'),i=Number(n),l=legs[i];let focus=key;error.textContent='';
+        if(what==='add'){legs.push(blank());focus='line:'+(legs.length-1)+':';}
+        if(what==='drop'){legs.splice(i);focus='add';}
+        if(what==='change'){l.routes=[];focus='line:'+i+':';}
+        if(what==='line'){
+          l.routes=[r];
+          if(i)l.from=transfers(i).find(t=>t.route===r).from;else if(!commuteApi.stationsFor(r).some(s=>s.stop===l.from))l.from='';
+          if(!l.from||!commuteApi.ride(r,l.from,l.to))l.to='';
+          dropBroken();focus=l.from?'to:'+i:'from:'+i;
+        }
+        if(what==='also'){l.routes=l.routes.includes(r)?l.routes.filter(x=>x!==r):[...l.routes,r];dropBroken();}
+        render(focus);
+      };
+      box.onchange=e=>{
+        const key=e.target.dataset.f;if(!key)return;
+        const [what,n]=key.split(':'),l=legs[Number(n)];error.textContent='';l[what]=e.target.value;
+        if(what==='from'&&!commuteApi.ride(l.routes[0],l.from,l.to))l.to='';
+        fixAlso(l);dropBroken();render(key);
+      };
+      host.querySelectorAll('[data-close]').forEach(b=>b.onclick=closeCommuteForm);
+      host.onkeydown=e=>{
+        if(e.key==='Escape'){closeCommuteForm();return;}
+        if(e.key!=='Tab')return;
+        const items=[...host.querySelectorAll('button:not(:disabled),select:not(:disabled),input')],first=items[0],last=items[items.length-1];
+        if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
+      };
+      // Waits for the save before closing, so nothing typed is lost if it fails.
+      const submit=async(button,run,done)=>{
+        if(host.dataset.busy)return;
+        const label=button.textContent;host.dataset.busy='1';button.disabled=true;button.textContent='Saving...';error.textContent='';
+        const problem=await changeCommutes(run);
+        delete host.dataset.busy;
+        if(problem===null)return;
+        commutes=commuteStore.list();
+        if(problem){button.disabled=false;button.textContent=label;if(host.isConnected)error.textContent=problem;else showToast(problem);return;}
+        done();if(host.isConnected)closeCommuteForm();
+      };
+      $('form').onsubmit=e=>{
+        e.preventDefault();
+        const result=commuteApi.upsert(commutes,{id,name:name.value,legs});
+        if(result.error){error.textContent=result.error;return;}
+        submit($('form .btn.fill:not([type])'),store=>store.put(result.list.find(c=>c.id===id)),()=>{selectCommute(id);showToast(existing?'Commute updated':'Commute saved');});
+      };
+      if(existing)$('#commuteDelete').onclick=e=>submit(e.currentTarget,store=>store.remove(id),()=>{selectCommute('');showToast('Commute removed');});
+      render();box.querySelector('button,select')?.focus({preventScroll:true});
     }
     function renderClassicRows(){
       if(!state.token||state.tab!=='lines'||!document.getElementById('liveCards'))return;
-      renderLineFilters();
+      if(marketPageId){syncMarketPage(visibleRows(),false);updateClassic();return;}
+      renderLineFilters();renderCommutes();
+      const commute=activeCommute();
       const host=document.getElementById('liveCards');
-      const matches=r=>(selectedRoute==='ALL'||r.route===selectedRoute)&&(selectedType==='All Types'||r.type===selectedType);
+      const inFilters=r=>(!commute||onCommute(commute,r))&&(selectedRoute==='ALL'||r.route===selectedRoute)&&(selectedType==='All Types'||r.type===selectedType);
+      const matches=r=>inFilters(r)&&matchesSearch(r,marketSearch);
       const fresh=new Map(visibleRows().filter(matches).map(r=>[r.market_id,r]));
-      if(!host.querySelector('#boardMore'))host.innerHTML='<div id="boardFeaturedHead" class="section-label"><h2>Featured For You</h2><span class="dashes"></span></div><div class="cards" id="boardFeatured"></div><div id="boardMoreHead" class="section-label" style="margin-top:20px"><h2>More on the Board</h2><span class="dashes"></span></div><div class="cards" id="boardMore"></div><div id="boardEmpty" class="empty">'+classicBullet('6')+'<h3>No Trains on This Track</h3><p>Checking for live markets...</p></div>';
+      if(liveUI){
+        const now=Date.now()+state.offset,display=state.error?availableMarketRows().filter(matches):[...fresh.values()],canTrade=r=>!state.error&&steady(r,now);
+        const station=commute&&selectedStop?commuteApi.stationName(selectedStop.split(':')[1]):'';
+        const commuteLabels=commute?{next:station?'Next at '+station:'Next on your commute',more:station?'Also at this station':'Also on your commute',all:station?'Markets at '+station:'Markets on your commute'}:null;
+        liveUI.renderBoard(host,document.getElementById('boardFeatured'),{rows:display,featuredRows:(state.error?availableMarketRows():visibleRows()).filter(inFilters),now,canTrade,commute:commuteLabels,marketHref,openPage:openMarketPage,open:(id,side)=>{const current=visibleRows().find(r=>r.market_id===id);if(current&&canTrade(current))openPurchase(current,side);}});
+        if(!display.length){const box=host.querySelector('#boardEmpty');if(stationSearch?.active()&&state.updated&&!state.error)searchEmptyBoard(box,selectedRoute,()=>{stationSearch.reset();selectCommute('');});else renderEmptyBoard(box);}
+        const active=display.filter(canTrade).length;
+        document.getElementById('liveStatus').textContent=state.error||(!state.updated?'Loading live markets...':active?active+' live markets'+(display.length>active?' · '+(display.length-active)+' updating odds':''):'Checking for fresh quotes...');updateClassic();return;
+      }
+      if(!host.querySelector('#boardMore'))host.innerHTML='<div id="boardFeaturedHead" class="section-label"><h2>Featured For You</h2><span class="dashes"></span></div><div class="cards" id="boardFeatured"></div><div id="boardMoreHead" class="section-label" style="margin-top:20px"><h2>More on the Board</h2><span class="dashes"></span></div><div class="cards" id="boardMore"></div><div id="boardEmpty" class="empty"></div>';
       const featured=host.querySelector('#boardFeatured'),more=host.querySelector('#boardMore');
       for(const el of host.querySelectorAll('[data-market]'))if(!fresh.has(el.dataset.market))el.remove();
       for(const [id,r] of fresh){
@@ -737,37 +1230,43 @@ window.SubwayLivePreview = {
         el.setAttribute('aria-disabled',String(!tradable(r)));
       }
       if(!featured.children.length&&more.children.length)featured.append(more.firstElementChild);
+      host.querySelector('#boardFeaturedHead h2').textContent=commute?(selectedStop?'Next at '+commuteApi.stationName(selectedStop.split(':')[1]):'Next on your commute'):'Featured For You';host.querySelector('#boardMoreHead h2').textContent=commute?(selectedStop?'Also at this station':'Also on your commute'):'More on the Board';renderEmptyBoard(host.querySelector('#boardEmpty'));
       host.querySelector('#boardFeaturedHead').hidden=!featured.children.length;host.querySelector('#boardMoreHead').hidden=!more.children.length;host.querySelector('#boardEmpty').hidden=!!(featured.children.length+more.children.length);
-      document.getElementById('liveStatus').textContent=state.error||(!state.updated?'Loading live markets...':fresh.size?fresh.size+' live markets':'Checking for fresh quotes...');updateClassic();
+      document.getElementById('liveStatus').textContent=state.error||(!state.updated?'Loading live markets...':fresh.size?fresh.size+' live market'+(fresh.size===1?'':'s'):commute?'':'Checking for fresh quotes...');updateClassic();
     }
     function showToast(message){const slot=document.getElementById('toastSlot');if(!slot)return;slot.innerHTML='<div class="toast" role="status">'+safe(message)+'</div>';clearTimeout(state.toastTimer);state.toastTimer=setTimeout(()=>slot.innerHTML='',3300);}
-    function missedTrain(){const p=state.purchase,host=document.getElementById('livePurchase');if(!p||!host||p.stage==='missed')return;p.stage='missed';host.innerHTML='<div class="backdrop"></div><section class="modal" role="dialog" aria-modal="true" aria-label="Market locked"><div class="market-line">'+classicBullet(p.market.route)+'<h3>You Missed Your Train!</h3></div><p>This market has already locked. No Tokens were deducted. Catch the next one!</p><button class="btn fill" id="backToLines">Back to Lines</button></section>';host.querySelector('#backToLines').onclick=()=>{closePurchase();switchTab('lines');};}
+    function missedTrain(){const p=state.purchase,host=document.getElementById('livePurchase');if(!p||!host||p.stage==='missed')return;if(p.page){closePurchase();return;}p.stage='missed';host.innerHTML='<div class="backdrop"></div><section class="modal" role="dialog" aria-modal="true" aria-label="Market locked"><div class="market-line">'+classicBullet(p.market.route)+'<h3>You Missed Your Train!</h3></div><p>This market has already locked. No Tokens were deducted. Catch the next one!</p><button class="btn fill" id="backToLines">Back to Lines</button></section>';host.querySelector('#backToLines').onclick=()=>{closePurchase();switchTab('lines');};}
     function priceOffer(p,q){const host=document.getElementById('livePurchase');dlog('offer');resetFill();p.stageBeforeOffer=p.stage==='offer'?p.stageBeforeOffer:p.stage;p.stage='offer';p.offered=q;
+      if(p.page)placeMarketPageTicket(host,false);
       const gain=x=>cash(Math.floor(p.stake*100*1000000/x.ask_ppm+.5)-p.stake*100);
       const sameRounded=fmt(p.quote.ask_ppm)===fmt(q.ask_ppm);
       const offerPrice=x=>sameRounded?(x/10000).toLocaleString('en-US',{maximumFractionDigits:4})+'%':fmt(x);
       host.innerHTML=`<div class="backdrop"></div><section class="modal" role="dialog" aria-modal="true" aria-label="Odds have changed"><h3>Odds Have Changed</h3><p>Your ${safe(p.side)} price has changed.${sameRounded?' Exact prices are shown because both round to the same whole number.':''}</p><div class="summary-grid"><div class="summary-box"><small>Previous price</small><strong>${offerPrice(p.quote.ask_ppm)}</strong><small>Profit ${gain(p.quote)}</small></div><div class="summary-box"><small>New price</small><strong>${offerPrice(q.ask_ppm)}</strong><small>Profit ${gain(q)}</small></div></div><p id="offerStatus" role="status"></p><button class="btn fill" id="acceptPrice">Accept New Price</button><button class="btn secondary fill" id="rejectPrice">Reject New Price</button></section>`;
-      host.querySelector('#rejectPrice').onclick=()=>{closePurchase();switchTab('lines');};
+      host.querySelector('#rejectPrice').onclick=()=>{closePurchase();if(!p.page)switchTab('lines');};
       host.querySelector('#acceptPrice').onclick=()=>{const r=state.error?null:visibleRows().find(x=>x.market_id===p.market.market_id),latest=r?.quotes[p.side];if(!latest||latest.ask_ppm!==p.offered.ask_ppm){updateClassic();return;}p.quote=latest;p.market=r;p.stage=p.stageBeforeOffer;p.offered=null;p.failure='';p.key=crypto.randomUUID();renderClassicPurchase();};
     }
-    function openClassic(r,side){
+    function openClassic(r,side,page=false){
       if(!r||state.purchase||state.purchaseBusy)return;
-      state.purchase={market:r,side,quote:side?r.quotes[side]:null,stake:25,key:crypto.randomUUID(),uncertain:false,stage:'detail',custom:false};renderClassicPurchase();
+      state.purchase={market:r,side,quote:side?r.quotes[side]:null,stake:25,key:crypto.randomUUID(),uncertain:false,stage:'detail',custom:false,focusTicket:!!side,page};renderClassicPurchase();
     }
     function renderClassicPurchase(){
       const p=state.purchase,host=document.getElementById('livePurchase');if(!p||!host)return;
-      host.hidden=false;document.body.classList.add('modal-open');resetFill();const r=p.market;
+      host.hidden=false;
+      const pageDetail=p.page&&p.stage==='detail';
+      if(p.page)placeMarketPageTicket(host,pageDetail);else document.body.classList.add('modal-open');
+      resetFill();const r=p.market;
       const close='<button class="modal-close" id="liveCancel" aria-label="Close">&times;</button>';
       const summaries=`<div class="summary-grid detail-summary"><div class="summary-box"><small>Risk</small><strong id="classicRisk"></strong></div><div class="summary-box"><small>Return</small><strong id="classicReturn"></strong></div><div class="summary-box"><small>Profit</small><strong id="classicProfit"></strong></div></div>`;
       if(p.stage==='detail')host.innerHTML=`<div class="backdrop" data-live-dismiss></div><section class="modal" role="dialog" aria-modal="true" aria-label="Market details"><div class="modal-head minimal-modal-head">${close}</div><div class="market-line">${classicBullet(r.route)}<div><div class="card-meta">${safe(r.originalType||r.type)} &middot; Locks in <span id="classicLock">${lockText(r)}</span></div><h3>${safe(r.question)}</h3></div></div><div class="deal-prices">${['YES','NO'].map(side=>`<button class="side-select ${side==='NO'?'no ':''}${p.side===side?'selected':''}" data-side="${side}">${side}<strong>${fmt(r.quotes[side].ask_ppm)}</strong></button>`).join('')}</div><div class="stats-booth"><div class="t">&#9734; Quick Stats</div><div class="statsgrid"><div><span>Market</span><strong>${safe(r.originalType||r.type)}</strong></div><div><span>YES price</span><strong>${fmt(r.quotes.YES.ask_ppm)}</strong></div><div><span>Station</span><strong>${safe(r.station)}</strong></div></div><details class="history-explain"><summary>Historical Explanation</summary><p>Live odds are provisional estimates from MTA data. Historical calibration is not yet available.</p></details></div><label class="form-label">Tokens to risk ${tokenMark()}</label><div class="stakes">${[10,25,50,100].map(n=>`<button class="stake ${!p.custom&&p.stake===n?'selected':''}" data-stake="${n}">${tokenMark()} ${n}</button>`).join('')}<button class="stake ${p.custom?'selected':''}" id="liveOther">Other</button></div>${p.custom?`<label class="form-label" for="liveStake">Custom stake</label><input class="field" id="liveStake" type="number" min="10" max="250" step="1" inputmode="numeric" value="${Number.isFinite(p.stake)?p.stake:''}">`:''}<p id="liveQuoteStatus" class="stake-error" role="status"></p>${summaries}<button class="btn fill" id="reviewPick">Review My Pick</button><details class="market-rules"><summary>Market Rules</summary><div class="rule"><strong>Observation:</strong> Selected ${safe(r.direction)} ${safe(r.route)} train at ${safe(r.station)}.</div><div class="rule"><strong>Settlement:</strong> Conservative arrival evidence; uncertain evidence causes VOID and full refund.</div><div class="rule"><strong>Source:</strong> Live MTA data, provisional rules. Virtual Tokens only.</div></details></section>`;
       else host.innerHTML=`<div class="backdrop" data-live-dismiss></div><section class="sheet rh-sheet" role="dialog" aria-modal="true" aria-label="Review ticket"><button class="slip-back" id="liveEdit">&#8249; Edit</button><div class="slip-sub">SUBWAY EXCHANGE &middot; LIVE TICKET</div><div class="slip-head">Review My Pick</div><div class="slip-stub"><div class="market-line" style="display:flex;align-items:center;gap:12px">${classicBullet(r.route)}<div><strong>${safe(r.originalType||r.type)}</strong><div class="muted" style="font-size:12px;margin-top:4px">${safe(r.question)}</div></div></div><div class="detail-line"><span>Your pick</span><strong>${safe(p.side)} &middot; ${fmt(p.quote.ask_ppm)}</strong></div><div class="detail-line"><span>Risk</span><strong>${cash(p.stake*100)}</strong></div><div class="detail-line"><span>Return if correct</span><strong>${cash(Math.floor(p.stake*100*1000000/p.quote.ask_ppm+.5))}</strong></div><div class="slip-total"><span>Profit if correct</span><strong>${signedCash(Math.floor(p.stake*100*1000000/p.quote.ask_ppm+.5)-p.stake*100)}</strong></div></div><p id="liveQuoteStatus" role="status"></p><div id="swipeZone" class="rh-swipe" role="button" tabindex="0" aria-label="Swipe or drag up to punch ticket. Press Enter to punch with the keyboard."><div class="swipe-glyph">&#8593;</div><div class="swipe-text">${isDesktop()?'Drag up to punch ticket':'Swipe up to punch ticket'}</div><div class="swipe-sub">${isDesktop()?'Drag until the ticket fills yellow, or press Enter':'Slide from here to submit'}</div></div><button class="btn fill" id="liveRetry" hidden>Retry same request</button><p class="slip-footnote">Live MTA data &middot; No real money</p></section><div id="swipeProgress" class="swipe-progress" aria-hidden="true"></div>`;
       host.querySelector('[data-live-dismiss]').onclick=()=>closePurchase();
+      if(p.stage==='detail'){liveUI?.decorateDetail(host,r,{focusTicket:p.focusTicket,page:pageDetail});p.focusTicket=false;}
       const cancel=document.getElementById('liveCancel');if(cancel)cancel.onclick=()=>closePurchase();
-      host.querySelectorAll('[data-side]').forEach(b=>b.onclick=()=>{if(state.purchaseBusy||p.uncertain)return;const latest=state.error?null:visibleRows().find(x=>x.market_id===r.market_id);if(!latest)return;p.side=b.dataset.side;p.quote=latest.quotes[p.side];p.market=latest;p.failure='';renderClassicPurchase();});
-      host.querySelectorAll('[data-stake]').forEach(b=>b.onclick=()=>{p.stake=Number(b.dataset.stake);p.custom=false;renderClassicPurchase();});
+      host.querySelectorAll('[data-side]').forEach(b=>b.onclick=()=>{if(state.purchaseBusy||p.uncertain)return;const latest=state.error?null:visibleRows().find(x=>x.market_id===r.market_id);if(!latest)return;p.side=b.dataset.side;p.quote=latest.quotes[p.side];p.market=latest;p.failure='';if(liveUI){host.querySelectorAll('[data-side]').forEach(x=>{x.classList.toggle('selected',x===b);x.setAttribute('aria-pressed',String(x===b));});updateClassic();}else renderClassicPurchase();});
+      host.querySelectorAll('[data-stake]').forEach(b=>b.onclick=()=>{const wasCustom=p.custom;p.stake=Number(b.dataset.stake);p.custom=false;if(liveUI&&!wasCustom){host.querySelectorAll('[data-stake]').forEach(x=>x.classList.toggle('selected',x===b));updateClassic();}else renderClassicPurchase();});
       const other=document.getElementById('liveOther');if(other)other.onclick=()=>{p.custom=true;p.stake=NaN;renderClassicPurchase();document.getElementById('liveStake')?.focus();};
       const input=document.getElementById('liveStake');if(input)input.oninput=()=>{p.stake=input.value===''?NaN:Number(input.value);updateClassic();};
-      const review=document.getElementById('reviewPick');if(review)review.onclick=()=>{if(purchaseValid(p)){p.stage='slip';renderClassicPurchase();}};
+      const review=document.getElementById('reviewPick');if(review)review.onclick=()=>{if(canPunch(p)){p.stage='slip';renderClassicPurchase();}};
       const edit=document.getElementById('liveEdit');if(edit)edit.onclick=()=>{if(!state.purchaseBusy&&!p.uncertain){p.stage='detail';renderClassicPurchase();}};
       const retry=document.getElementById('liveRetry');if(retry)retry.onclick=()=>submitPurchase(true);
       if(p.stage==='slip')wireClassicSwipe();updateClassic();
@@ -780,28 +1279,37 @@ window.SubwayLivePreview = {
     function updateClassic(){
       const p=state.purchase;if(!p||p.stage==='missed')return;
       if(!state.purchaseBusy&&!p.uncertain){
-        if(Date.parse(p.market.lock_at)<=Date.now()+state.offset){missedTrain();return;}
+        if(Date.parse(p.market.lock_at)<=Date.now()+state.offset){if(p.waiting){p.waiting=null;resetFill();}missedTrain();return;}
         const r=state.error?null:visibleRows().find(x=>x.market_id===p.market.market_id),q=r?.quotes[p.side];
-        if(p.stage==='offer'){
+        if(p.waiting){settlePunch(p,r);if(state.purchase!==p||state.purchaseBusy||p.stage!=='slip')return;}
+        else if(p.stage==='offer'){
           if(q&&q.ask_ppm!==p.offered.ask_ppm){priceOffer(p,q);return;}
           const b=document.getElementById('acceptPrice');if(b)b.disabled=!q;
           const msg=document.getElementById('offerStatus');if(msg)msg.textContent=q?'':unavailableQuoteMessage(p);return;
         }
-        if(q&&p.quote&&q.ask_ppm!==p.quote.ask_ppm){priceOffer(p,q);return;}
-        if(q&&p.quote&&q.quote_id!==p.quote.quote_id){p.quote=q;p.market=r;p.key=crypto.randomUUID();p.failure='';}
+        // Prices move freely until the player reviews a ticket. After that, a better price is taken and a worse one is asked about.
+        if(!p.waiting&&q&&p.quote&&q.quote_id!==p.quote.quote_id){
+          const moved=q.ask_ppm!==p.quote.ask_ppm,swipe=window.__sxSwipe;
+          if(p.stage==='slip'&&moved&&swipe&&(swipe.active||Date.now()<swipe.until))return; // never swap the ticket mid-swipe
+          if(p.stage==='slip'&&q.ask_ppm>p.quote.ask_ppm){priceOffer(p,q);return;}
+          p.quote=q;p.market=r;p.key=crypto.randomUUID();p.failure='';
+          if(p.stage==='slip'&&moved){renderClassicPurchase();return;}
+        }
         if(r&&p.stage==='detail'){
           for(const b of document.querySelectorAll('#livePurchase [data-side]')){b.querySelector('strong').textContent=fmt(r.quotes[b.dataset.side].ask_ppm);}
+          liveUI?.syncDetail(document.getElementById('livePurchase'),r);
         }
       }
       const status=document.getElementById('liveQuoteStatus');if(!status)return;
-      const valid=purchaseValid(p),gross=valid?Math.floor(p.stake*100*1000000/p.quote.ask_ppm+.5):NaN;
-      status.textContent=state.purchaseBusy?'Submitting...':p.uncertain?'Result unknown. Retry the same request.':p.failure||(!p.side?'Choose YES or NO.':!Number.isInteger(p.stake)||p.stake<10||p.stake>250?'Enter 10-250 whole Tokens.':!valid?(p.stake*100>Number(state.player?.available_minor)?'Insufficient Tokens.':unavailableQuoteMessage(p)):'Quote expires '+time(p.quote.quote_expires_at)+' ET');
+      liveUI?.syncTicketSummary(document.getElementById('livePurchase'),p.side,p.stake);
+      const valid=canPunch(p),gross=valid?Math.floor(p.stake*100*1000000/p.quote.ask_ppm+.5):NaN;
+      status.textContent=state.purchaseBusy?'Submitting...':p.uncertain?'Result unknown. Retry the same request.':p.failure||(!p.side?'Choose YES or NO.':!Number.isInteger(p.stake)||p.stake<10||p.stake>250?'Enter 10-250 whole Tokens.':!valid?(p.stake*100>Number(state.player?.available_minor)?'Insufficient Tokens.':unavailableQuoteMessage(p)):p.waiting?'Getting the latest price…':'');
       for(const [id,v] of [['classicRisk',p.stake*100],['classicReturn',gross],['classicProfit',gross-p.stake*100]]){const el=document.getElementById(id);if(el)el.innerHTML=cash(v);}
       const lock=document.getElementById('classicLock');if(lock)lock.textContent=lockText(p.market);
       for(const b of document.querySelectorAll('#livePurchase [data-side],#livePurchase [data-stake],#liveOther,#liveStake,#liveCancel'))b.disabled=state.purchaseBusy||p.uncertain;
       const review=document.getElementById('reviewPick');if(review)review.disabled=!valid||state.purchaseBusy||!!p.failure;
-      const zone=document.getElementById('swipeZone');if(zone){zone.setAttribute('aria-disabled',String(!valid||state.purchaseBusy||p.uncertain||!!p.failure));zone.tabIndex=valid&&!p.uncertain&&!p.failure&&!state.purchaseBusy?0:-1;}
-      const edit=document.getElementById('liveEdit');if(edit)edit.disabled=state.purchaseBusy||p.uncertain;
+      const zone=document.getElementById('swipeZone');if(zone){zone.setAttribute('aria-disabled',String(!valid||state.purchaseBusy||!!p.waiting||p.uncertain||!!p.failure));zone.tabIndex=valid&&!p.waiting&&!p.uncertain&&!p.failure&&!state.purchaseBusy?0:-1;}
+      const edit=document.getElementById('liveEdit');if(edit)edit.disabled=state.purchaseBusy||!!p.waiting||p.uncertain;
       const retry=document.getElementById('liveRetry');if(retry){retry.hidden=!p.uncertain;retry.disabled=state.purchaseBusy;}
     }
     const isDesktop=()=>matchMedia('(hover: hover) and (pointer: fine)').matches&&window.innerWidth>=720;
@@ -819,7 +1327,7 @@ window.SubwayLivePreview = {
       const finish=()=>{if(!allowed())return;finishing=true;if(window.__sxSwipe)window.__sxSwipe.until=Date.now()+900;const p=state.purchase;const sec=reduce()?'none':'height .28s ease,left .28s ease,width .28s ease,bottom .28s ease,border-radius .28s ease';fill.style.transition=sec;fill.style.opacity='1';
         if(desk&&box){fill.style.left=box.left+'px';fill.style.width=box.width+'px';fill.style.bottom=(window.innerHeight-box.bottom)+'px';fill.style.height=box.height+'px';fill.style.borderRadius=sheet?getComputedStyle(sheet).borderRadius:'14px';}
         else{fill.style.bottom='0';fill.style.left='0';fill.style.width='100vw';fill.style.height='100dvh';fill.style.borderRadius='0';}
-        setTimeout(()=>{finishing=false;const ok=state.purchase===p&&allowed()&&purchaseValid(p);dlog('finish',ok?'submit':'abort valid='+purchaseValid(p));if(ok){submitPurchase();if(!state.purchaseBusy)reset();}else reset();},reduce()?0:300);};
+        setTimeout(()=>{finishing=false;const ok=state.purchase===p&&allowed()&&canPunch(p);dlog('finish',ok?'submit':'abort');if(ok){punchTicket(p);if(!state.purchaseBusy&&!p.waiting)reset();}else reset();},reduce()?0:300);};
       // Drag handlers live on window while a drag is active, so a release is never missed (even outside the ticket or the window).
       const swipe=window.__sxSwipe=window.__sxSwipe||{active:false,until:0};
       const detach=()=>{window.removeEventListener('pointermove',mv,true);window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',cancel,true);window.removeEventListener('blur',cancel);swipe.active=false;};
@@ -967,11 +1475,39 @@ window.SubwayLivePreview = {
     }
 
 
-    // --- Guest layer: signed-out visitors browse markets; betting asks for an account. Self-contained; kill switch: ?guest=0 or GUEST_DEFAULT=false. ---
+    // Guest browsing and the separate live-market practice pass. Account trading still uses verified authentication.
     const GUEST_DEFAULT=true; // kill switch: set false, or use ?guest=0 to force it off for testing
     const guestParam=new URLSearchParams(location.search).get('guest');
     const guestEnabled=guestParam==='0'?false:(guestParam==='1'||GUEST_DEFAULT);
-    const guest={on:false,rows:[],loaded:false,busy:false,error:'',fails:0,timer:null,tick:null,route:'ALL',type:'All Types',sig:'',pick:null,signature:''};
+    const guest={on:false,rows:[],loaded:false,busy:false,error:'',fails:0,timer:null,tick:null,route:'ALL',type:'All Types',search:'',sig:'',pick:null,signature:''};
+    const passAPI=liveUI?window.SubwayLiveGuest:null,localPreview=['localhost','127.0.0.1','::1'].includes(location.hostname);
+    const guestPass={available:!!passAPI&&localPreview,resultService:false,checked:false,busy:false,polling:false,nextPoll:0,state:null};
+    const passState=()=>passAPI?.load(localStorage);
+    const withPassLock=fn=>navigator.locks?.request?navigator.locks.request(passAPI.KEY,fn):Promise.resolve().then(fn);
+    const trainToken='<svg class="lr-pass-token" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="#f2c44b" stroke="#c7962f" stroke-width="1.6"/><path fill="#17202c" d="M14.5 8.5h11a4 4 0 0 1 4 4V26a3.5 3.5 0 0 1-3.5 3.5H14a3.5 3.5 0 0 1-3.5-3.5V12.500a4 4 0 0 1 4-4Z"/><path fill="#f2c44b" d="M13.500 14h5.700v6.500h-5.700zM20.800 14h5.700v6.500h-5.700zM17 10.500h6v1.700h-6z"/><circle cx="14.800" cy="25" r="1.600" fill="#f2c44b"/><circle cx="25.200" cy="25" r="1.600" fill="#f2c44b"/><path fill="none" stroke="#17202c" stroke-width="2" stroke-linecap="round" d="m14.500 30.500-2 3.500m13-3.500 2 3.500"/></svg>';
+    function renderGuestPass(){
+      const slot=document.getElementById('guestPass');if(!slot||!guestPass.available)return;
+      const p=guestPass.state=passState(),left=passAPI.remaining(p),signature=JSON.stringify([p,guestPass.checked,guestPass.resultService]);
+      if(slot.dataset.signature===signature)return;
+      const opened=slot.querySelector('details')?.open;slot.dataset.signature=signature;slot.hidden=false;
+      slot.innerHTML=`<div class="lr-pass-bar">${trainToken}<div class="lr-pass-copy"><strong>${left?'Your guest pass':'Your two free picks are in'}</strong><span>${left?`${left} of 2 free predictions left`:'Create a free account to keep playing'}</span></div><div class="lr-pass-balance"><strong>${tokens(p.balance)}</strong><span>Practice balance</span></div><button class="btn lr-pass-signup" type="button">${left?'Sign up +1,000 T':'Unlock 1,000 T'}</button></div>${p.tickets.length?`<details class="lr-pass-history" ${opened?'open':''}><summary>Your practice predictions (${p.tickets.length})</summary>${p.tickets.map(t=>`<article class="lr-pass-ticket">${classicBullet(t.route,'small')}<div><strong>${safe(t.question)}</strong><span>${safe(t.side)} · ${fmt(t.askPpm)} · ${tokens(t.stakeMinor)}</span></div><span class="lr-pass-result ${safe(t.status)}">${t.status==='pending'?'Awaiting result':t.status==='void'?'Refunded':t.status==='won'?'Won '+tokens(t.payoutMinor):'Lost'}</span></article>`).join('')}</details>`:''}<p class="lr-pass-note">Practice Tokens only work in this browser.${guestPass.checked&&!guestPass.resultService?' Live outcome service is not enabled in this preview yet.':''}</p>`;
+      slot.querySelector('.lr-pass-signup').onclick=()=>{guestStop();signInView('',true);};
+    }
+    async function checkGuestPass(){
+      if(!passAPI||guestPass.checked)return;
+      try{const {data,error}=await authClient.rpc('get_guest_market_outcomes',{p_market_ids:[]});guestPass.resultService=!error&&Array.isArray(data);}catch{}
+      guestPass.checked=true;guestPass.available=guestPass.resultService||localPreview;
+      if(guest.on){renderGuestPass();guestSheetSync();}
+    }
+    async function pollGuestResults(){
+      if(!guestPass.available||!guestPass.resultService||guestPass.polling||Date.now()<guestPass.nextPoll)return;
+      const pending=passState().tickets.filter(t=>t.status==='pending'&&Date.now()>=Date.parse(t.deadline||t.lockAt)).map(t=>t.marketId);
+      if(!pending.length)return;guestPass.polling=true;guestPass.nextPoll=Date.now()+12000;
+      try{const {data,error}=await authClient.rpc('get_guest_market_outcomes',{p_market_ids:[...new Set(pending)]});if(error||!Array.isArray(data))return;
+        const completed=await withPassLock(()=>{const current=passState(),settled=passAPI.settle(current,data);if(settled.length)passAPI.save(localStorage,current);return settled;});
+        if(completed.length){renderGuestPass();const returned=completed.reduce((sum,t)=>sum+t.payoutMinor,0);if(returned)liveUI.showReward('+'+tokens(returned)+' practice Tokens returned');else showToast('Your practice prediction settled.');}
+      }catch{}finally{guestPass.polling=false;}
+    }
     const draftKey='sx_draft_v1',draftTtl=30*60*1000;
     const track=(name,props={})=>{try{if(typeof window.sxTrack==='function')window.sxTrack(name,props);}catch{}};
     const guestStyle=document.createElement('style');
@@ -992,28 +1528,50 @@ window.SubwayLivePreview = {
         if(!guest.on)return;
         if(m.error||c.error||!Array.isArray(m.data))throw Error('bad response');
         applyLineConfig(c.data);
-        guest.rows=groupMarkets(m.data);guest.error='';guest.fails=0;guest.loaded=true;
+        const now=Date.now(),fresh=groupMarkets(m.data);
+        if(liveUI){const ids=new Set(fresh.map(r=>r.market_id));for(const r of fresh){r.seen=now;r.current=true;}for(const r of guest.rows)if(!ids.has(r.market_id)&&Date.parse(r.lock_at)>now&&now-(r.seen||0)<45000)fresh.push({...r,current:false});}
+        guest.rows=fresh;rememberMarkets(fresh);guest.error='';guest.fails=0;guest.loaded=true;guest.loadedAt=Date.now();window.sxLog?.board(true,fresh);
       }catch{
+        window.sxLog?.board(false);
         guest.fails++;guest.error='Live data unavailable. Retrying automatically.';
         if(!guest.loaded&&guest.fails>=2){guest.busy=false;guestExit('');return;}
       }
       guest.busy=false;
-      if(guest.on)guestRender();
+      if(guest.on){guestRender();void pollGuestResults();}
     }
     function guestView(){
-      guest.on=true;guest.loaded=false;guest.fails=0;guest.error='';guest.sig='';
+      main.removeAttribute('data-account-page');
+      guest.on=true;if(!guest.rows.length)guest.rows=rememberedMarkets();guest.loaded=false;guest.fails=0;guest.error='';guest.sig='';guest.fsig='';
       document.querySelector('.sticky-nav').hidden=true;setChrome('out');
       const so=document.getElementById('liveLogout');if(so)so.hidden=true;
-      main.innerHTML='<div class="pagehead"><div><h1>Lines</h1><p>Predict NYC subway arrivals. Always free to play.</p></div><button class="btn secondary guest-login" id="guestLogin" type="button">Log in</button></div><div class="ticker"><span>● <strong>LIVE MTA DATA</strong> · Virtual Tokens</span></div><section class="shell-section filters-section" id="guestFilters"></section><section class="shell-section"><p id="guestStatus" class="fineprint" role="status">Loading live markets...</p><div class="cards" id="guestCards"></div><p class="intro-note">Free to play. Tokens have no cash value.</p></section>';
+      main.innerHTML='<div class="pagehead"><div><h1>Markets</h1><p>Predict NYC subway arrivals. Always free to play.</p></div><button class="btn secondary guest-login" id="guestLogin" type="button">Log in</button></div><div class="ticker"><span>● <strong>LIVE MTA DATA</strong> · Virtual Tokens</span></div><section class="shell-section filters-section" id="guestFilters"></section><section class="shell-section"><div class="sx-market-tools">'+searchField('guestMarketSearch')+'</div><p id="guestStatus" class="fineprint" role="status">Loading live markets...</p><div class="cards" id="guestCards"></div><p class="intro-note">Free to play. Tokens have no cash value.</p></section>';
       document.getElementById('guestLogin').onclick=()=>guestExit('');
+      if(liveUI)redesignHeader('guest');
+      const brand=document.querySelector('header .brand');
+      if(brand&&liveUI){
+        const home=()=>{if(guest.on){if(marketPageId)leaveMarketPage();else scrollTop(true);}};
+        brand.style.cursor='pointer';brand.setAttribute('role','button');brand.setAttribute('aria-label','Subway Exchange markets');brand.tabIndex=0;
+        brand.onclick=home;brand.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();home();}};
+      }
+      if(passAPI){const pass=document.createElement('section');pass.id='guestPass';pass.className='lr-pass';pass.hidden=true;main.querySelector('.ticker').before(pass);renderGuestPass();void checkGuestPass();}
+      if(liveUI){const featured=document.createElement('section');featured.id='boardFeatured';featured.className='lr-featured';featured.hidden=true;document.getElementById('guestFilters').before(featured);}
+      if(marketPageId)setupMarketPage();
+      const search=document.getElementById('guestMarketSearch');
+      if(stationSearch){
+        const pick=route=>{guest.route=route;guest.type='All Types';guest.sig='';guestRender();};
+        stationSearch.mount(search,{rows:guestRows,onStation:()=>pick('ALL'),onLine:pick,onChange:()=>{guest.sig='';guestRender();}});
+      }else{search.value=guest.search;search.oninput=()=>{guest.search=search.value;guest.sig='';guestRender();};}
       track('landing_view');
       clearInterval(guest.timer);clearInterval(guest.tick);
       guest.timer=setInterval(guestLoad,6000);
-      guest.tick=setInterval(()=>{if(!guest.on)return;for(const el of document.querySelectorAll('[data-glock]')){const r=guest.rows.find(x=>x.market_id===el.dataset.glock);if(r){const n=Math.max(0,Math.ceil((Date.parse(r.lock_at)-Date.now())/1000));el.textContent='Locks in '+Math.floor(n/60)+':'+String(n%60).padStart(2,'0');}}},1000);
+      guest.tick=setInterval(()=>{if(!guest.on)return;if(liveUI)guestRender();else guestTickNow();
+        // Check sooner while every quote has expired, as the signed-in board does.
+        if(guest.loaded&&!guest.error&&Date.now()-guest.loadedAt>=1500&&guest.rows.every(r=>['YES','NO'].some(side=>Date.parse(r.quotes[side].quote_expires_at)<=Date.now())))guestLoad();},1000);
       guestLoad();
     }
     function guestRender(){
       const host=document.getElementById('guestCards'),filt=document.getElementById('guestFilters');if(!host||!filt)return;
+      if(marketPageId){syncMarketPage(guestRows(),true);guestSheetSync();return;}
       const rows=guestRows(),routes=new Set(rows.map(r=>r.route));
       if(guest.route!=='ALL'&&!routes.has(guest.route))guest.route='ALL';
       const types=new Set(['All Types',...rows.filter(r=>guest.route==='ALL'||r.route===guest.route).map(r=>r.type)]);
@@ -1031,7 +1589,18 @@ window.SubwayLivePreview = {
           guest.fsig='';guest.sig='';guestRender();
         });
       }
-      const shown=rows.filter(r=>(guest.route==='ALL'||r.route===guest.route)&&(guest.type==='All Types'||r.type===guest.type));
+      const inFilters=rows.filter(r=>(guest.route==='ALL'||r.route===guest.route)&&(guest.type==='All Types'||r.type===guest.type));
+      const shown=inFilters.filter(r=>matchesSearch(r,guest.search));
+      if(liveUI){
+        const canTrade=r=>!guest.error&&steady(r,Date.now());
+        liveUI.renderBoard(host,document.getElementById('boardFeatured'),{rows:shown,featuredRows:inFilters,now:Date.now(),canTrade,marketHref,openPage:openMarketPage,open:(id,side)=>{const r=guestRows().find(x=>x.market_id===id);if(r&&canTrade(r))guestOpen(r,side);}});
+        if(!shown.length){
+          const box=host.querySelector('#boardEmpty');
+          if(stationSearch?.active()&&guest.loaded&&!guest.error)searchEmptyBoard(box,guest.route,()=>{stationSearch.reset();guest.route='ALL';guest.type='All Types';guestRender();});
+          else if(box.dataset.signature){delete box.dataset.signature;box.innerHTML='<h3>No Trains on This Track</h3><p>Checking for live markets...</p>';}
+        }
+        const active=shown.filter(canTrade).length,status=document.getElementById('guestStatus');if(status)status.textContent=guest.error||(active?active+' live markets'+(shown.length>active?' · '+(shown.length-active)+' updating odds':''):'Checking for fresh quotes...');renderGuestPass();guestSheetSync();return;
+      }
       const sig=JSON.stringify(shown.map(r=>[r.market_id,r.quotes.YES.ask_ppm,r.quotes.NO.ask_ppm]));
       if(sig!==guest.sig){
         guest.sig=sig;
@@ -1047,32 +1616,56 @@ window.SubwayLivePreview = {
     }
     function guestTickNow(){for(const el of document.querySelectorAll('[data-glock]')){const r=guest.rows.find(x=>x.market_id===el.dataset.glock);if(r){const n=Math.max(0,Math.ceil((Date.parse(r.lock_at)-Date.now())/1000));el.textContent='Locks in '+Math.floor(n/60)+':'+String(n%60).padStart(2,'0');}}}
     // Ticket (signed out): choose side and stake, then "Create an Account to Play!"
-    function guestOpen(r,side){
-      guest.pick={market:r,side:side||'YES',stake:25,custom:false,stage:'detail',signupMode:'create',msg:''};
+    function guestOpen(r,side,page=false){
+      guest.pick={market:r,side:side||'YES',stake:25,custom:false,stage:'detail',signupMode:'create',msg:'',focusTicket:!!side,page};
       track('market_opened',{line:r.route,market:r.market_id});guestSheet();
     }
-    function guestClose(){guest.pick=null;document.getElementById('guestOverlay')?.remove();document.body.classList.remove('modal-open');}
+    function guestClose(){
+      if(liveUI&&guest.pick){try{const draft=JSON.parse(localStorage.getItem(draftKey)||'null');if(draft?.marketId===guest.pick.market.market_id)localStorage.removeItem(draftKey);}catch{}}
+      guest.pick=null;document.getElementById('guestOverlay')?.remove();document.body.classList.remove('modal-open');
+      if(guest.on&&marketPageId)guestRender();
+    }
     const guestCurrent=()=>{const p=guest.pick;return p?guestRows().find(r=>r.market_id===p.market.market_id)||null:null;};
+    const guestFresh=r=>r.current!==false&&['YES','NO'].every(side=>Date.parse(r.quotes[side].quote_expires_at)>Date.now());
+    // Like punchTicket: wait out the gap between quotes, then take the same price or better.
+    async function guestQuote(p,side,ask){
+      const until=Date.now()+PUNCH_WAIT_MS;
+      for(;;){
+        if(guest.pick!==p||!guest.on)return 'closed';
+        const r=guestCurrent(),action=window.SubwayMarketUI.quoteAction(ask,r&&!guest.error&&guestFresh(r)?r.quotes[side]:null,Date.now());
+        if(action!=='wait')return action;
+        if(!r||Date.now()>=until)return 'timeout';
+        await new Promise(done=>setTimeout(done,250));
+      }
+    }
     function guestSheetSync(){
       const p=guest.pick;if(!p||p.stage!=='detail')return;
+      liveUI?.syncTicketSummary(document.getElementById('guestOverlay'),p.side,p.stake);
       const r=guestCurrent();
       if(r){p.market=r;for(const b of document.querySelectorAll('#guestOverlay [data-gside]'))b.querySelector('strong').textContent=fmt(r.quotes[b.dataset.gside].ask_ppm);}
-      const gross=Math.floor(p.stake*100*1000000/p.market.quotes[p.side].ask_ppm+.5),ok=Number.isInteger(p.stake)&&p.stake>=10&&p.stake<=250;
+      if(r)liveUI?.syncDetail(document.getElementById('guestOverlay'),r);
+      const practice=guestPass.available&&passAPI.remaining(passState())>0,max=practice?passAPI.MAX_STAKE:250;
+      const gross=Math.floor(p.stake*100*1000000/p.market.quotes[p.side].ask_ppm+.5),ok=Number.isInteger(p.stake)&&p.stake>=10&&p.stake<=max;
       for(const [id,v] of [['gRisk',p.stake*100],['gReturn',gross],['gProfit',gross-p.stake*100]]){const el=document.getElementById(id);if(el)el.innerHTML=ok?cash(v):'—';}
-      const msg=document.getElementById('gMsg');if(msg)msg.textContent=!r?'This market just closed. Pick another.':!ok?'Enter 10-250 whole Tokens.':'';
-      const cta=document.getElementById('gCta');if(cta)cta.disabled=!r||!ok;
+      const updating=!!r&&!guestFresh(r),offline=!!r&&(!!guest.error||!steady(r,Date.now()));
+      const passError=practice&&r&&!updating?passAPI.validate(passState(),r,p.side,p.stake,Date.now()):'';
+      const msg=document.getElementById('gMsg');if(msg)msg.textContent=!r?'This market just closed. Pick another.':offline?'Updating odds...':p.trialError||(!ok?`Enter 10–${max} whole Tokens.`:passError);
+      const cta=document.getElementById('gCta');if(cta){cta.textContent=practice?(guestPass.busy?'Punching your ticket…':'Punch free prediction'):guestPass.available?'Create account +1,000 T':'Create an Account to Play!';cta.disabled=!r||!ok||offline||!!passError||guestPass.busy;}
+      const custom=document.getElementById('gStake');if(custom)custom.max=String(max);
       const lock=document.getElementById('gLock');if(lock){const n=Math.max(0,Math.ceil((Date.parse(p.market.lock_at)-Date.now())/1000));lock.textContent=Math.floor(n/60)+':'+String(n%60).padStart(2,'0');}
     }
     function guestSheet(){
       const p=guest.pick;if(!p)return;
       let host=document.getElementById('guestOverlay');
       if(!host){host=document.createElement('div');host.id='guestOverlay';(document.getElementById('overlays')||document.body).appendChild(host);}
-      document.body.classList.add('modal-open');const r=p.market;
+      if(p.page)placeMarketPageTicket(host,true);else document.body.classList.add('modal-open');
+      const r=p.market;
       const prices=['YES','NO'].map(s=>`<button class="side-select ${s==='NO'?'no ':''}${p.side===s?'selected':''}" data-gside="${s}">${s}<strong>${fmt(r.quotes[s].ask_ppm)}</strong></button>`).join('');
       host.innerHTML=`<div class="backdrop" data-gdismiss></div><section class="modal" role="dialog" aria-modal="true" aria-label="Market details"><div class="modal-head minimal-modal-head"><button class="modal-close" id="gClose" aria-label="Close">&times;</button></div><div class="market-line">${classicBullet(r.route)}<div><div class="card-meta">${safe(r.originalType||r.type)} &middot; Locks in <span id="gLock"></span></div><h3>${safe(r.question)}</h3></div></div><div class="deal-prices">${prices}</div><label class="form-label">Tokens to risk ${tokenMark()}</label><div class="stakes">${[10,25,50,100].map(n=>`<button class="stake ${!p.custom&&p.stake===n?'selected':''}" data-gstake="${n}">${tokenMark()} ${n}</button>`).join('')}<button class="stake ${p.custom?'selected':''}" id="gOther">Other</button></div>${p.custom?`<label class="form-label" for="gStake">Custom stake</label><input class="field" id="gStake" type="number" min="10" max="250" step="1" inputmode="numeric" value="${Number.isFinite(p.stake)?p.stake:''}">`:''}<p id="gMsg" class="stake-error" role="status"></p><div class="summary-grid detail-summary"><div class="summary-box"><small>Risk</small><strong id="gRisk"></strong></div><div class="summary-box"><small>Return</small><strong id="gReturn"></strong></div><div class="summary-box"><small>Profit</small><strong id="gProfit"></strong></div></div><button class="btn fill" id="gCta" type="button">Create an Account to Play!</button><p class="fineprint" style="text-align:center">Free to play. Tokens have no cash value.</p></section>`;
       host.querySelector('[data-gdismiss]').onclick=guestClose;document.getElementById('gClose').onclick=guestClose;
-      host.querySelectorAll('[data-gside]').forEach(b=>b.onclick=()=>{p.side=b.dataset.gside;host.querySelectorAll('[data-gside]').forEach(x=>x.classList.toggle('selected',x===b));guestSheetSync();});
-      host.querySelectorAll('[data-gstake]').forEach(b=>b.onclick=()=>{p.stake=Number(b.dataset.gstake);p.custom=false;guestSheet();});
+      liveUI?.decorateDetail(host,r,{focusTicket:p.focusTicket,page:p.page});p.focusTicket=false;
+      host.querySelectorAll('[data-gside]').forEach(b=>b.onclick=()=>{p.side=b.dataset.gside;host.querySelectorAll('[data-gside]').forEach(x=>{x.classList.toggle('selected',x===b);x.setAttribute('aria-pressed',String(x===b));});guestSheetSync();});
+      host.querySelectorAll('[data-gstake]').forEach(b=>b.onclick=()=>{const wasCustom=p.custom;p.stake=Number(b.dataset.gstake);p.custom=false;if(liveUI&&!wasCustom){host.querySelectorAll('[data-gstake]').forEach(x=>x.classList.toggle('selected',x===b));guestSheetSync();}else guestSheet();});
       document.getElementById('gOther').onclick=()=>{p.custom=true;p.stake=NaN;guestSheet();document.getElementById('gStake')?.focus();};
       const inp=document.getElementById('gStake');if(inp)inp.oninput=()=>{p.stake=inp.value===''?NaN:Number(inp.value);guestSheetSync();};
       document.getElementById('gCta').onclick=()=>guestCta();
@@ -1080,23 +1673,45 @@ window.SubwayLivePreview = {
     }
     function guestSaveDraft(){
       const p=guest.pick;if(!p)return;
+      if(p.trialComplete)return;
       try{localStorage.setItem(draftKey,JSON.stringify({v:1,marketId:p.market.market_id,side:p.side,stake:p.stake,quoteId:p.market.quotes[p.side].quote_id,askPpm:p.market.quotes[p.side].ask_ppm,savedAt:Date.now()}));}catch{}
     }
-    function guestCta(){
+    async function guestCta(){
       const p=guest.pick;if(!p)return;
+      if(guestPass.available&&passAPI.remaining(passState())>0){
+        if(guestPass.busy)return;const side=p.side,stake=p.stake,ask=p.market.quotes[side].ask_ppm;guestPass.busy=true;p.trialError='';guestSheetSync();
+        try{
+          const ready=await guestQuote(p,side,ask);if(ready==='closed')return;
+          if(ready!=='buy'){p.trialError=ready==='ask'?'The price went up. Review it and punch again.':'No new price arrived. Please try again.';return;}
+          const result=await withPassLock(()=>{
+            const r=guestCurrent(),current=passState();
+            if(!r||guest.error||r.quotes[side].ask_ppm>ask)return {ok:false,error:'Odds updated. Review your current quote.'};
+            const placed=passAPI.place(current,r,side,stake);if(placed.ok)passAPI.save(localStorage,current);return placed;
+          });
+          if(!result.ok){p.trialError=result.error;return;}
+          p.trialComplete=true;renderGuestPass();showClassicTrain(p.market.route);showToast('Practice ticket punched · '+side+' · '+tokens(result.ticket.stakeMinor));
+          if(passAPI.remaining(passState())>0){guestClose();return;}
+          p.stage='signup';p.mode='create';p.msg='';
+          setTimeout(()=>{if(guest.on&&guest.pick===p){if(beta.full){guestStop();betaFullView(false);}else guestSignupSheet();}},matchMedia('(prefers-reduced-motion: reduce)').matches?0:2700);
+        }catch{p.trialError='Could not save your practice ticket. Please try again.';}
+        finally{guestPass.busy=false;guestSheetSync();}
+        return;
+      }
       track('ticket_cta_tap');
       if(beta.full){track('beta_full_seen');guestStop();betaFullView(false);return;}
       guestSaveDraft();p.stage='signup';p.mode='create';p.msg='';guestSignupSheet();
     }
     function guestSignupSheet(){
       const p=guest.pick;if(!p)return;const host=document.getElementById('guestOverlay');if(!host)return;
+      if(p.page)document.body.classList.add('modal-open');
       track('signup_sheet_open');
       let sheet=host.querySelector('.gsheet');if(sheet)sheet.remove();host.querySelector('.gback')?.remove();
       const back=document.createElement('div');back.className='gback';sheet=document.createElement('section');sheet.className='gsheet';sheet.setAttribute('role','dialog');sheet.setAttribute('aria-modal','true');sheet.setAttribute('aria-label','Create an account');
       const create=p.mode==='create';
       sheet.innerHTML=`<div class="gbar"><h3>${create?'Create your account':'Log in'}</h3><button class="modal-close" id="gsClose" aria-label="Close" style="position:static">&times;</button></div><p class="fineprint" style="margin:0 0 10px">Your ${safe(p.side)} pick is saved. Free to play, Tokens have no cash value.</p>${GOOGLE_ENABLED?'<button class="btn secondary fill auth-google" id="gsGoogle" type="button"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.2 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.5 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z"/><path fill="#FBBC05" d="M10.5 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.8-4.7l-7.9-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.8 2.3-8.4 2.3-6.3 0-11.6-4-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg><span>Continue with Google</span></button><div class="auth-or" aria-hidden="true"><span>or</span></div>':''}<form id="gsForm"><label class="form-label" for="gsEmail">Email</label><input class="field" id="gsEmail" type="email" autocomplete="email" required><label class="form-label" for="gsPw">Password</label><input class="field" id="gsPw" type="password" autocomplete="${create?'new-password':'current-password'}" ${create?'minlength="12"':''} required>${create?'<p class="fineprint">At least 12 characters.</p>':''}<button class="btn fill" id="gsGo" type="submit" style="margin-top:12px">${create?'Create account':'Log in'}</button></form><p id="gsMsg" class="fineprint" role="status">${safe(p.msg||'')}</p><button class="auth-link" id="gsToggle" type="button">${create?'Already have an account? Log in':'New here? Create an account'}</button>`;
       host.append(back,sheet);
-      const close=()=>{back.remove();sheet.remove();p.stage='detail';};
+      if(p.trialComplete){const note=sheet.querySelector('p.fineprint');if(note)note.textContent=create?'Your two free predictions are in. Create an account to receive 1,000 Tokens and keep playing. Practice Tokens remain in this browser.':'Log in to keep playing with your account balance.';}
+      const close=()=>{back.remove();sheet.remove();p.stage='detail';if(p.page)document.body.classList.remove('modal-open');};
       back.onclick=close;document.getElementById('gsClose').onclick=close;
       document.getElementById('gsToggle').onclick=()=>{p.mode=create?'login':'create';p.msg='';guestSignupSheet();};
       const gsGoogle=document.getElementById('gsGoogle');if(gsGoogle)gsGoogle.onclick=async()=>{
@@ -1155,7 +1770,8 @@ window.SubwayLivePreview = {
       if(!d||d.v!==1||!d.marketId||!['YES','NO'].includes(d.side)||Date.now()-Number(d.savedAt)>draftTtl)return false;
       const r=visibleRows().find(x=>x.market_id===d.marketId);
       if(!r||!tradable(r)){showToast('That market just closed. Pick another.');return true;}
-      openPurchase(r,d.side);
+      if(state.purchase?.page&&state.purchase.market.market_id===r.market_id){state.purchase.side=d.side;state.purchase.quote=r.quotes[d.side];}
+      else openPurchase(r,d.side);
       if(state.purchase){if(Number.isInteger(d.stake)&&d.stake>=10&&d.stake<=250){state.purchase.stake=d.stake;state.purchase.custom=![10,25,50,100].includes(d.stake);if(restored)renderClassicPurchase();}
         if(Number(d.askPpm)&&r.quotes[d.side].ask_ppm!==Number(d.askPpm))showToast('Price updated to '+fmt(r.quotes[d.side].ask_ppm));}
       track('ticket_restored',{price_changed:!!(Number(d.askPpm)&&r.quotes[d.side].ask_ppm!==Number(d.askPpm))});
