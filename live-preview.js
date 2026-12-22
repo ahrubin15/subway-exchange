@@ -746,12 +746,12 @@ window.SubwayLivePreview = {
     const marketMatchesSearch=(market,query)=>!query||`${market.question} ${market.station} ${market.direction} ${market.route}`.toLowerCase().includes(query.toLowerCase().trim());
     const typeLabel=t=>t==='NEXT_TRAIN'?'Next Train':t==='UPCOMING_TRAIN'?'Upcoming Train':String(t).toLowerCase().replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
     function availableMarketRows(){
-      // Use the latest successful snapshot; brief quote refreshes do not remove filters.
-      // Quotes still must pass visibleRows() before a prediction can be purchased.
+      // Use the latest successful snapshot; quote refreshes do not remove filters. Same 30 s window as the board
+      // (visibleRows), so a line never drops out of the picker while its cards are still showing.
       const now=Date.now()+state.offset;
       return state.rows.filter(r=>lineConfig.get(r.route)?.enabled===true &&
         Date.parse(r.lock_at)>now && r.quotes.YES && r.quotes.NO &&
-        ['YES','NO'].every(side=>Date.parse(r.quotes[side].quote_expires_at)+6000>now));
+        ['YES','NO'].every(side=>Date.parse(r.quotes[side].quote_expires_at)+30000>now));
     }
     function availableTypes(){return new Set(['All Types',...availableMarketRows().filter(r=>selectedRoute==='ALL'||r.route===selectedRoute).map(r=>r.type)]);}
     function applyLineConfig(config){
