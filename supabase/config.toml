@@ -1,0 +1,3 @@
+# The site sends error reports without a sign-in, so this function checks requests itself.
+[functions.site-log]
+verify_jwt = false

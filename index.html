@@ -176,6 +176,8 @@ body,button,input,select,textarea{font-family:var(--font)}
 #footer>div:empty{display:none!important}
 @media(max-width:420px){.card-question{font-size:14.5px}.card-meta,.card-meta .meta-lock{font-size:11px!important}.card-info{min-height:90px}.card-side-buttons .pricebtn{min-height:40px!important}.card-flex{gap:8px!important}}
 </style>
+<!-- Private error logging. To turn it off, set data-enabled to "false". See docs/error-logging.md -->
+<script src="./error-log.js?v=1" data-enabled="true"></script>
 <link rel="stylesheet" href="./redesign.css?v=6">
 <link rel="stylesheet" href="./live-market-ui.css?v=tabbar-1">
 </head>
@@ -211,7 +213,7 @@ body,button,input,select,textarea{font-family:var(--font)}
 <script src="./live-market-ui.js?v=no-chart-1"></script>
 <script src="./commute-stations.js?v=20261218b"></script>
 <script src="./commutes.js?v=live-trains-1"></script>
-<script src="./live-preview.js?v=tabbar-2"></script>
+<script src="./live-preview.js?v=error-log-1"></script>
 <script>
 (()=>{'use strict';
 if(location.hostname==='subwayexchange.com'||location.hostname==='www.subwayexchange.com'||new URLSearchParams(location.search).get('practice')!=='1'){

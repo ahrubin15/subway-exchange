@@ -278,7 +278,7 @@ window.SubwayLivePreview = {
           if(guestEnabled&&!data.session&&!confirmation.attempt&&!pending.crew&&!pending.ref){guestView();return;}
           signInView(confirmation.attempt?confirmationMessage(confirmation.error):data.session?'Please verify your email before signing in.':'');
         }
-      }catch(e){main.innerHTML='<div class="notice" role="status">Unable to restore authentication. Check your connection and retry. Your saved session has not been deliberately cleared.</div><button class="btn fill" id="retryAuth">Retry</button>';document.getElementById('retryAuth').onclick=()=>location.reload();}
+      }catch(e){window.sxLog?.problem('request_failed','Sign-in could not start');main.innerHTML='<div class="notice" role="status">Unable to restore authentication. Check your connection and retry. Your saved session has not been deliberately cleared.</div><button class="btn fill" id="retryAuth">Retry</button>';document.getElementById('retryAuth').onclick=()=>location.reload();}
     }
     // --- Interstitials: first-visit welcome, first-login "how it works" ---
     const sxGet=k=>{try{return localStorage.getItem(k);}catch{return null;}};
@@ -555,13 +555,14 @@ window.SubwayLivePreview = {
         applyLineConfig(config);
         {const nowMs=Date.now()+state.offset,fresh=groupMarkets(rows),ids=new Set(fresh.map(r=>r.market_id));for(const r of fresh){r.seen=nowMs;r.current=true;}
           for(const r of state.rows)if(!ids.has(r.market_id)&&Date.parse(r.lock_at)>nowMs&&nowMs-(r.seen||0)<45000)fresh.push({...r,current:false});
-          state.rows=fresh;rememberMarkets(fresh);}
+          state.rows=fresh;rememberMarkets(fresh);window.sxLog?.board(true,fresh);}
         state.board=new Map(state.rows.map(r=>[r.market_id,r]));
         state.updated=new Date(Date.now()+state.offset).toISOString();state.error='';
         document.getElementById('liveUser').textContent=state.player.username+' \u00b7 Beta';
         document.getElementById('headerBalance').textContent=(Number(state.player.available_minor)/100).toLocaleString('en-US',{maximumFractionDigits:0});
       }catch(e){
         if(gen!==state.generation)return;
+        window.sxLog?.board(false);
         if(e.status===401){state.error='Session temporarily unavailable. Reconnecting...';return;}
         state.error='Live data unavailable. Retrying automatically.';document.getElementById('headerBalance').textContent='\u2014';
       }finally{if(gen===state.generation){state.busy=false;renderRows();}}
@@ -870,7 +871,9 @@ window.SubwayLivePreview = {
           .catch(error=>{gtfsDecoder=null;throw error;});
         const [decoder,response]=await Promise.all([gtfsDecoder,fetch(subwayFeedBase+feed,{signal:control.signal,credentials:'omit'})]);
         if(!response.ok)return null;
-        return commuteApi.feedPositions(decoder.decode(new Uint8Array(await response.arrayBuffer())));
+        const message=decoder.decode(new Uint8Array(await response.arrayBuffer()));
+        window.sxLog?.trains(feed,Number(message.header?.timestamp)*1000);
+        return commuteApi.feedPositions(message);
       }catch{return null;}
       finally{clearTimeout(timer);}
     }
@@ -1485,8 +1488,9 @@ window.SubwayLivePreview = {
         applyLineConfig(c.data);
         const now=Date.now(),fresh=groupMarkets(m.data);
         if(liveUI){const ids=new Set(fresh.map(r=>r.market_id));for(const r of fresh){r.seen=now;r.current=true;}for(const r of guest.rows)if(!ids.has(r.market_id)&&Date.parse(r.lock_at)>now&&now-(r.seen||0)<45000)fresh.push({...r,current:false});}
-        guest.rows=fresh;rememberMarkets(fresh);guest.error='';guest.fails=0;guest.loaded=true;guest.loadedAt=Date.now();
+        guest.rows=fresh;rememberMarkets(fresh);guest.error='';guest.fails=0;guest.loaded=true;guest.loadedAt=Date.now();window.sxLog?.board(true,fresh);
       }catch{
+        window.sxLog?.board(false);
         guest.fails++;guest.error='Live data unavailable. Retrying automatically.';
         if(!guest.loaded&&guest.fails>=2){guest.busy=false;guestExit('');return;}
       }
