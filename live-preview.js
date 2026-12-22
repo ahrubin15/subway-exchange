@@ -256,7 +256,7 @@ window.SubwayLivePreview = {
         }else{
           if(data.session)await authClient.auth.signOut({scope:'local'});
           if(confirmation.attempt)clearConfirmationParameters();
-          if(guestEnabled&&!data.session&&!confirmation.attempt&&!pending.crew&&!pending.ref){guestView();return;}
+          if(guestEnabled&&!data.session&&!confirmation.attempt){guestView();return;}
           signInView(confirmation.attempt?confirmationMessage(confirmation.error):data.session?'Please verify your email before signing in.':'');
         }
       }catch(e){main.innerHTML='<div class="notice" role="status">Unable to restore authentication. Check your connection and retry. Your saved session has not been deliberately cleared.</div><button class="btn fill" id="retryAuth">Retry</button>';document.getElementById('retryAuth').onclick=()=>location.reload();}
