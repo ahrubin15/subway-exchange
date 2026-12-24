@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hybrid market odds | Subway Exchange</title>
+  <link rel="stylesheet" href="./preview.css">
+  <script defer src="./model.js"></script>
+  <script defer src="./preview.js"></script>
+</head>
+<body>
+  <main>
+    <header class="masthead">
+      <span>Subway Exchange</span>
+      <span class="mode">Simulation · Virtual Tokens</span>
+    </header>
+    <section class="intro">
+      <h1>Hybrid market odds</h1>
+      <div class="market">
+        <span class="line" aria-label="Line 6">6</span>
+        <p>Will the downtown 6 reach 33 St by 6:42 PM?</p>
+      </div>
+    </section>
+    <div class="workspace">
+      <section class="panel forecast" aria-labelledby="forecast-title">
+        <h2 id="forecast-title">YES probability</h2>
+        <dl class="metrics" aria-live="polite">
+          <div><dt>Historical + MTA</dt><dd id="historical">60.00%</dd></div>
+          <div class="hybrid"><dt>Hybrid</dt><dd id="hybrid">60.00%</dd></div>
+          <div><dt>Trade effect</dt><dd id="shift">0.00 pts</dd></div>
+        </dl>
+        <canvas id="chart" role="img" aria-label="Historical and hybrid YES probability after each update"></canvas>
+        <div class="legend"><span class="baseline-key">Historical + MTA</span><span class="hybrid-key">Hybrid</span></div>
+        <div class="baseline-control">
+          <label for="baseline">Simulate a fresh MTA forecast</label>
+          <output for="baseline" id="baseline-value">60.0%</output>
+          <input id="baseline" type="range" min="1" max="99" step="0.1" value="60">
+        </div>
+      </section>
+      <aside class="panel trade" aria-labelledby="trade-title">
+        <h2 id="trade-title">Place a simulated fill</h2>
+        <form id="fill">
+          <label for="rider">Rider</label>
+          <select id="rider">
+            <option value="1">Rider 1</option><option value="2">Rider 2</option>
+            <option value="3">Rider 3</option><option value="4">Rider 4</option>
+          </select>
+          <label for="contracts">Contracts</label>
+          <input id="contracts" type="number" min="1" max="500" step="1" value="100" required inputmode="numeric">
+          <div class="buys">
+            <button class="yes" type="submit" value="YES"><span>Buy YES</span><strong id="ask-yes">62.00%</strong></button>
+            <button class="no" type="submit" value="NO"><span>Buy NO</span><strong id="ask-no">42.00%</strong></button>
+          </div>
+        </form>
+        <dl class="volumes">
+          <div><dt>Effective YES contracts</dt><dd id="volume-yes">0</dd></div>
+          <div><dt>Effective NO contracts</dt><dd id="volume-no">0</dd></div>
+        </dl>
+        <p class="note">Each rider can contribute up to 100 contracts of influence. Trades can move the estimate by up to 8 percentage points.</p>
+      </aside>
+    </div>
+    <section class="panel activity" aria-labelledby="activity-title">
+      <header><h2 id="activity-title">Activity</h2><button id="reset" type="button">Reset simulation</button></header>
+      <p id="empty">Place a fill or change the MTA forecast to see how the odds move.</p>
+      <ol id="activity" aria-label="Simulation updates"></ol>
+      <span id="announcement" class="sr-only" role="status"></span>
+    </section>
+  </main>
+</body>
+</html>
