@@ -255,6 +255,9 @@
 
     const commuteMarkers = new WeakMap();
     // Each train on the commute has its own marker: the first belongs to the first leg, and so on.
+    // A silver subway car seen from the side, nose to the right. CSS turns it around on rows that run back.
+    const trainCar=route=>`<svg viewBox="0 0 38 20"><path d="M4 1h25q4 0 5.7 5L37 14v2.5A2.5 2.5 0 0 1 34.5 19H4a2.5 2.5 0 0 1-2.5-2.5v-13A2.5 2.5 0 0 1 4 1Z" fill="#d9dee6" stroke="#fff" stroke-width="1.4"/><path d="M2.2 13.8h34V16H2.2Z" fill="var(--train)"/><path d="M3.8 4.5h4.4v5.5H3.8zM23.6 4.5h4.2v5.5h-4.2zM29.5 4.5q2.5.5 3.5 5.5h-3.5z" fill="#27303d"/><circle cx="34.3" cy="11.7" r="1.2" fill="#ffd34d"/></svg><b>${safe(route)}</b>`;
+
     // How far a moving train is from its last station to the next, from 0 to 1. The MTA gives an arrival time, not a place.
     function trainProgress({status,seen,due},now=Date.now()){
       if(!due)return status===0?.8:.5;
@@ -266,20 +269,20 @@
     function placeCommuteTrains(strip,slide=false) {
       const trains=commuteMarkers.get(strip),stops=[...strip.querySelectorAll('.commute-stop')];
       if(!trains?.size||!strip.clientWidth)return;
-      const spot=stop=>({x:stop.offsetLeft+stop.offsetWidth/2,y:stop.offsetTop+3,side:(stop.classList.contains('runs-back')?-1:1)*stop.offsetWidth*.36});
+      const spot=stop=>({x:stop.offsetLeft+stop.offsetWidth/2,y:stop.offsetTop+4,back:stop.classList.contains('runs-back'),side:(stop.classList.contains('runs-back')?-1:1)*stop.offsetWidth*.36});
       const rows=new Map();
       for(const train of trains.values()){
-        const {at,start,position}=train;let x,y;
-        if(position.status===1)({x,y}=spot(stops[at]));
+        const {at,start,position}=train;let x,y,back;
+        if(position.status===1)({x,y,back}=spot(stops[at]));
         else{
           const way=start+trainProgress(position)*(at-start),i=Math.floor(way),part=way-i,to=spot(stops[i+1]),from=i<0?null:spot(stops[i]);
-          if(from?.y===to.y){x=from.x+(to.x-from.x)*part;y=to.y;}
-          else if(from&&part<.5){x=from.x+from.side*part*2;y=from.y;}
-          else{x=to.x-to.side*(from?(1-part)*2:1-part);y=to.y;}
+          if(from?.y===to.y){x=from.x+(to.x-from.x)*part;({y,back}=to);}
+          else if(from&&part<.5){x=from.x+from.side*part*2;({y,back}=from);}
+          else{x=to.x-to.side*(from?(1-part)*2:1-part);({y,back}=to);}
         }
-        rows.set(y,[...(rows.get(y)||[]),{train,x}]);
+        rows.set(y,[...(rows.get(y)||[]),{train,x,back}]);
       }
-      const gap=Math.min(17,stops[0].offsetWidth*.22);
+      const gap=Math.min(24,stops[0].offsetWidth*.27);
       for(const [y,row] of rows){
         // Trains that would cover each other spread out side by side, in order.
         const groups=[];
@@ -290,11 +293,14 @@
             groups[n-2]={items,x:items.reduce((sum,{x})=>sum+x,0)/items.length};
           }
         }
-        for(const {items,x} of groups)items.forEach(({train},i)=>{
-          const left=Math.max(0,Math.min(strip.clientWidth-22,x+(i-(items.length-1)/2)*gap-11)),{el,y:oldY}=train;
+        for(const {items,x} of groups)items.forEach(({train,back},i)=>{
+          // The whole group stays inside the card, so trains at the edge don't pile up.
+          const wide=(items.length-1)*gap+38,left=Math.max(0,Math.min(strip.clientWidth-wide,x-wide/2))+i*gap,{el,y:oldY}=train;
           // Glide along a row. A change of row just appears.
           el.style.transition=slide&&oldY===y&&!reduceCommuteMotion()?'transform 1s linear':'none';
           el.style.transform=`translate3d(${left.toFixed(1)}px,${y}px,0)`;
+          // Overlapping trains stack so that each one's letter stays in view.
+          el.classList.toggle('runs-back',back);el.style.zIndex=2+(back?items.length-i:i);
           train.y=y;
         });
       }
@@ -312,7 +318,7 @@
         if(at<0||(stops[at].dataset.leg!==String(leg)&&!stopped))return;
         const key=`${leg}/${position.id}`,el=old.get(key)?.el||document.createElement('span');
         if(!el.isConnected){
-          el.className='commute-train';el.setAttribute('aria-hidden','true');el.textContent=position.route;
+          el.className='commute-train';el.setAttribute('aria-hidden','true');el.innerHTML=trainCar(position.route);
           el.style.setProperty('--train',routeColors[position.route]||'#3e526a');el.style.setProperty('--ink',/^[NQRW]$/.test(position.route)?'#15181d':'#fff');
           strip.append(el);
         }
