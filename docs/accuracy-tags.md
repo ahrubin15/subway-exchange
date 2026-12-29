@@ -79,23 +79,10 @@ which one matches the real train. Most 2-minute scores barely change either way,
 
 ## Going live
 
-1. Run `migrations/0056_accuracy_tags.sql` in Supabase.
-2. Put the Supabase address and secret key in the accuracy project's `.env`, never in this repo. Run `publish.py`, check
-   the counts, then run `publish.py --send`.
-3. Open a saved commute and a market page with `?tags=1` and check the numbers.
-4. To show the percentages to everyone, first settle the odds question under "What players see on a market page". Then
-   remove the `?tags=1` condition (`showAccuracy`) in `live-preview.js`. This is the team's decision. It doesn't have to
-   wait for the timing check, because the scores in doubt are left out.
+The steps, the nightly refresh and how to undo it all are in [accuracy-setup.md](accuracy-setup.md). None of it has been done yet.
 
-To undo it, remove the `next-trains.js` line from `index.html` and set `lineScores` to `null` in `live-preview.js`. Both screens
-then work as they did before. To remove the data too:
-
-```sql
-DROP FUNCTION public.get_accuracy_tags(text[]);
-DROP FUNCTION public.get_line_accuracy(text);
-DROP FUNCTION public.replace_accuracy_tags(jsonb);
-DROP TABLE public.accuracy_tags;
-```
+The percentages don't have to wait for the timing check above, because the scores in doubt are left out. They do have to wait
+for the odds question.
 
 ## Tests
 

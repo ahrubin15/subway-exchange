@@ -1,5 +1,5 @@
 -- How often MTA arrival estimates were within 2 minutes. Shown on saved commutes and in a market page's Line history:
--- nothing here is read by markets, quotes or settlement. Going live and undo steps: docs/accuracy-tags.md
+-- nothing here is read by markets, quotes or settlement. Going live and undo steps: docs/accuracy-setup.md
 BEGIN;
 
 -- ALL: one station and direction, every measured day. WEEK: the same, last 7 complete days.
