@@ -254,13 +254,13 @@
     const commuteScrollBehavior = () => reduceCommuteMotion() ? 'auto' : 'smooth';
 
     const commuteMarkers = new WeakMap();
-    function placeCommuteTrain(strip,position,slide=false) {
-      const train=strip.querySelector('.commute-train'),previous=commuteMarkers.get(strip);
-      const stop=position&&[...strip.querySelectorAll('.commute-stop')].find(item=>item.dataset.commuteKey.split(':')[2]===position.stop);
-      if(previous?.stop!==stop)previous?.stop?.classList.remove('is-train-stop');
+    // Each train on the commute has its own marker: the first belongs to the first leg, and so on.
+    function placeCommuteTrain(strip,leg,position,slide=false) {
+      const markers=commuteMarkers.get(strip)||commuteMarkers.set(strip,[]).get(strip);
+      const train=strip.querySelectorAll('.commute-train')[leg],previous=markers[leg];
+      const stop=position&&[...strip.querySelectorAll('.commute-stop')].find(item=>item.dataset.stops.split(' ').includes(`${leg}:${position.stop}`));
       train.classList.toggle('is-live',!!stop);
-      if(!stop){commuteMarkers.delete(strip);return null;}
-      stop.classList.add('is-train-stop');
+      if(!stop){markers[leg]=null;return null;}
       const center=stop.offsetLeft+stop.offsetWidth/2,back=stop.classList.contains('runs-back');
       const x=center+(position.status===1?-10:back?13:-33),y=stop.offsetTop+7;
       const transform=`translate3d(${Math.max(0,x)}px,${y}px,0)`;
@@ -272,21 +272,22 @@
           train.animate([{transform:from},{transform}],{duration:540,easing:'cubic-bezier(.2,.75,.25,1)'});
         }
       }
-      commuteMarkers.set(strip,{position,stop,y});
+      markers[leg]={position,stop,y};
       return stop;
     }
 
     function updateCommuteTrains(map,legs){
-      map.querySelectorAll('.commute-stops').forEach((strip,index)=>{
-        const {position}=legs[index];
-        const stop=placeCommuteTrain(strip,position,true);
-        const label=strip.closest('.commute-leg').querySelector('.commute-train-status');
+      const strip=map.querySelector('.commute-stops'),labels=map.querySelectorAll('.commute-train-status');
+      const reached=legs.map(({position},leg)=>{
+        const stop=placeCommuteTrain(strip,leg,position,true),label=labels[leg];
         label.hidden=!stop;
-        if(!stop)return;
+        if(!stop)return null;
         const station=stop.querySelector('span').textContent;
         const state=position.older?(position.status===1?'last reported at':'last reported toward'):['arriving at','at','toward'][position.status];
         label.textContent=`Live data · ${position.service} train ${state} ${station}`;
+        return stop;
       });
+      strip.querySelectorAll('.commute-stop').forEach(stop=>stop.classList.toggle('is-train-stop',reached.includes(stop)));
     }
 
     // legs: [{ available, rows, why, dates, lately }], worded by next-trains.js. Runs every second, so it only redraws changes.
@@ -309,7 +310,7 @@
       });
       const more=map.querySelector('.commute-accuracy');
       if(!more)return;
-      const stations=[...map.querySelectorAll('.commute-stops')].map(strip=>strip.querySelector('.commute-stop span').textContent);
+      const stations=[...map.querySelectorAll('.commute-next-trains')].map(section=>section.dataset.station);
       const part=(name,{percent,dates})=>`<b>${safe(percent)}</b> ${name} (${safe(dates)})`;
       const html=legs.map(({lately},index)=>lately?`<li>${badge(lately.route,'small')}<span>Lately, ${safe(lately.away)} away: ${[lately.station&&part('at '+safe(stations[index]),lately.station),lately.line&&part(`on the whole ${safe(lately.route)} line`,lately.line)].filter(Boolean).join(', ')}</span></li>`:'').join('');
       const list=more.querySelector('ul');
@@ -329,22 +330,22 @@
       });
       const at = stops.map(stop => [stop.offsetLeft + stop.offsetWidth / 2, stop.offsetTop + 14]);
       const reach = stops[0].offsetWidth / 2 - 1, r = 12;
-      let path = `M${at[0]}`;
+      // One path per train, so the color changes at the transfer.
+      const paths = [...strip.querySelectorAll('.commute-line path')].map(() => '');
       for (let i = 1; i < at.length; i++) {
-        const [x, y] = at[i], [px, py] = at[i - 1];
-        if (y === py) { path += `H${x}`; continue; }
+        const [x, y] = at[i], [px, py] = at[i - 1], leg = stops[i].dataset.leg;
+        paths[leg] ||= `M${at[i - 1]}`;
+        if (y === py) { paths[leg] += `H${x}`; continue; }
         const side = Math.floor((i - 1) / columns) % 2 ? -1 : 1, edge = px + side * reach, sweep = side > 0 ? 1 : 0;
-        path += `H${edge - side * r}A${r} ${r} 0 0 ${sweep} ${edge} ${py + r}V${y - r}A${r} ${r} 0 0 ${sweep} ${edge - side * r} ${y}H${x}`;
+        paths[leg] += `H${edge - side * r}A${r} ${r} 0 0 ${sweep} ${edge} ${py + r}V${y - r}A${r} ${r} 0 0 ${sweep} ${edge - side * r} ${y}H${x}`;
       }
-      const line = strip.querySelector('.commute-line path');
-      if (line.getAttribute('d') !== path) line.setAttribute('d', path);
+      strip.querySelectorAll('.commute-line path').forEach((line, leg) => { if (line.getAttribute('d') !== paths[leg]) line.setAttribute('d', paths[leg]); });
     }
 
     function enhanceCommuteMap(map, reveal) {
       const resize = new ResizeObserver(entries => entries.forEach(({target})=>{
         layOutStops(target);
-        const marker=commuteMarkers.get(target);
-        if(marker)placeCommuteTrain(target,marker.position);
+        commuteMarkers.get(target)?.forEach((marker,leg)=>{if(marker)placeCommuteTrain(target,leg,marker.position);});
       }));
       for (const strip of map.querySelectorAll('.commute-stops')) { layOutStops(strip); resize.observe(strip); }
       map.querySelector('.commute-foot a').onclick = event => {
