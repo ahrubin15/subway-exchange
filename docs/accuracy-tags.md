@@ -4,12 +4,12 @@
 
 ## What players see on a saved commute
 
-Each leg of a saved commute has a column beside its map (above the map on a phone) with the next three trains at the
-station where they board:
+Each train a rider takes has one row above the map, with the next three times at the station where they board. The map
+shows an icon for every train on the trip right now, at its station or between two, from the MTA's reported positions. A
+train with no update for 90 seconds is faded. A train for a later leg shows once it reaches the transfer station.
 
-- **When it comes**: "Arriving now", "Next train 6 min", "2nd train 14 min". A leg that starts at a line's first station
-  says "Leaves in". The minutes come from the MTA feed the page already downloads, and count down between downloads.
-- **"Not confirmed yet"** when the MTA hasn't assigned a train to the trip and it is close: under 10 minutes away on lines
+- **When it comes**: "2 min, 7 min, 15 min", or "Now". The minutes come from the MTA feed the page already downloads, and count down between downloads.
+- **A dotted time and a "not confirmed yet" note** when the MTA hasn't assigned a train to the trip and it is close: under 10 minutes away on lines
   1-7, or under 3 minutes at a line's first station and on every lettered line. How often a train with nobody assigned
   was never seen arriving:
 

@@ -75,9 +75,8 @@ test('live vehicle markers use reported stops, the correct direction, and a fres
   const feed={header:{timestamp},entity:[train('front','6','632N',1),train('next','6','631N',2),train('other-way','6','632S',1),train('express','7X','721N',0,100),train('no-position','7','',2)]};
   const positions=C.feedPositions(feed,now);
   assert.deepEqual(positions.map(({route,stop,status,older})=>[route,stop,status,older]),[['6','632',1,false],['6','631',2,false],['6','632',1,false],['7','721',0,true]]);
-  assert.equal(C.positionForLeg(work.legs[0],positions).stop,'632');
-  assert.equal(C.positionForLeg(work.legs[0],positions,positions[1].id).stop,'631');
-  assert.equal(C.positionForLeg(work.legs[1],positions).service,'7X');
+  assert.deepEqual(C.trainsOnLeg(work.legs[0],[...positions,positions[0]]).map(train=>train.stop),['632','631'],'every train once, in order, one direction only');
+  assert.deepEqual(C.trainsOnLeg(work.legs[1],positions).map(train=>train.service),['7X']);
   assert.equal(C.feedPositions(feed,now+151000),null);
 });
 

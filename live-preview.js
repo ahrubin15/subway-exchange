@@ -882,7 +882,7 @@ window.SubwayLivePreview = {
       if(document.hidden)return;
       prior?.tick?.(); // called every second, so the minutes count down between feeds
       if(prior?.next>now)return;
-      const tracking={next:now+20000,previous:prior?.previous||[],tick:prior?.tick};
+      const tracking={next:now+20000,tick:prior?.tick};
       trackedCommutes.set(panel,tracking);
       const routes=commuteApi.routesOf(commute);
       const feeds=[...subwayFeeds].filter(([,services])=>services.some(route=>routes.includes(route)));
@@ -892,12 +892,10 @@ window.SubwayLivePreview = {
         return {services,...await entry.promise};
       })).then(results=>{
         if(!panel.isConnected||trackedCommutes.get(panel)!==tracking)return;
-        const legs=commute.legs.map((leg,index)=>{
+        const legs=commute.legs.map(leg=>{
           const covered=results.filter(({services,positions})=>positions&&services.some(route=>leg.routes.includes(route)));
-          const position=commuteApi.positionForLeg(leg,covered.flatMap(item=>item.positions),tracking.previous[index]);
-          return {position,available:!!covered.length};
+          return {trains:commuteApi.trainsOnLeg(leg,covered.flatMap(item=>item.positions)),available:!!covered.length};
         });
-        tracking.previous=legs.map(({position})=>position?.id);
         liveUI.updateCommuteTrains(panel,legs);
         if(!nextTrainApi)return;
         const boarding=commute.legs.map(leg=>{
@@ -983,11 +981,11 @@ window.SubwayLivePreview = {
         // One row per train, then one map for the whole trip that changes color at each transfer.
         '<div class="commute-rides">'+c.legs.map((l,i)=>{
           const trip=commuteApi.legRide(l),off=l.routes.filter(r=>!inGame(r));
-          return '<div class="commute-ride"><div class="commute-leg-head">'+l.routes.map(r=>classicBullet(r,'small')).join('')+'<span><b>'+safe(commuteApi.directionLabel(l.from,trip.dir))+'</b> from '+name(l.from)+
-            (off.length?' \u00b7 <em>'+(off.length===l.routes.length?'':safe(off.join(', '))+' ')+'not in the game yet</em>':'')+'</span></div>'+(liveUI?'<div class="commute-train-status" hidden></div>'+(nextTrainApi?'<section class="commute-next-trains'+(l.routes.length>1?' has-lines':'')+'" data-station="'+name(l.from)+'"><h3 class="sr-only">Next trains at '+name(l.from)+'</h3>'+(accuracyTags?'<div class="commute-columns"><span>MTA estimate, and how often it is right within 2 min</span></div>':'')+'<ol></ol><p role="status">Checking arrival times…</p>'+(accuracyTags?'<p class="commute-why"></p>':'')+'<p class="commute-unconfirmed"></p></section>':''):'')+'</div>';
+          return '<div class="commute-ride"><div class="commute-leg-head">'+l.routes.map(r=>classicBullet(r,'small')).join('')+'<span><b>'+safe(commuteApi.directionLabel(l.from,trip.dir))+'</b> <span class="commute-from">from '+name(l.from)+'</span>'+
+            (off.length?' \u00b7 <em>'+(off.length===l.routes.length?'':safe(off.join(', '))+' ')+'not in the game yet</em>':'')+'</span></div>'+(liveUI?(nextTrainApi?'<section class="commute-next-trains'+(l.routes.length>1?' has-lines':'')+'" data-station="'+name(l.from)+'"><h3 class="sr-only">Next trains at '+name(l.from)+'</h3>'+(accuracyTags?'<div class="commute-columns"><span>MTA estimate, and how often it is right within 2 min</span></div>':'')+'<ol></ol><p role="status">Checking arrival times…</p>'+(accuracyTags?'<p class="commute-why"></p>':'')+'<p class="commute-unconfirmed"></p></section>':''):'')+'</div>';
         }).join('')+'</div>'+
-        '<div class="commute-strip" role="group" aria-label="Stations on this commute"><div class="commute-stops">'+
-        (liveUI?'<svg class="commute-line" aria-hidden="true">'+c.legs.map(l=>'<path style="--train:'+trainColor(l)+'"/>').join('')+'</svg>'+c.legs.map(l=>'<span class="commute-train" style="--train:'+trainColor(l)+'" aria-hidden="true"></span>').join(''):'')+
+        (liveUI?'<p class="commute-count" hidden></p>':'')+'<div class="commute-strip" role="group" aria-label="Stations on this commute"><div class="commute-stops">'+
+        (liveUI?'<svg class="commute-line" aria-hidden="true">'+c.legs.map(l=>'<path style="--train:'+trainColor(l)+'"/>').join('')+'</svg>':'')+
         c.legs.map((l,i)=>commuteApi.legRide(l).stops.slice(i?1:0).map(s=>{
           const next=s===l.to?c.legs[i+1]:null,other=next&&commuteApi.stationName(next.from)!==commuteApi.stationName(s);
           return '<button type="button" class="commute-stop'+(s===l.from||s===l.to?' is-end':'')+'" style="--train:'+trainColor(next||l)+'" data-leg="'+i+'" data-stops="'+safe(i+':'+s+(next?' '+(i+1)+':'+next.from:''))+'" data-commute-key="stop:'+safe(stopKey(c,i,s))+'"><i aria-hidden="true"></i><span>'+name(s)+'</span>'+

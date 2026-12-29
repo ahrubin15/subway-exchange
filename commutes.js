@@ -77,10 +77,11 @@
     return positions;
   }
 
-  function positionForLeg(leg,positions,previousId){
-    const {dir,stops}=legRide(leg);
-    const candidates=positions.filter(position=>position.direction===dir&&leg.routes.includes(position.route)&&stops.includes(position.stop));
-    return candidates.find(position=>position.id===previousId)||candidates.sort((a,b)=>Number(a.older)-Number(b.older)||stops.indexOf(a.stop)-stops.indexOf(b.stop)||a.id.localeCompare(b.id))[0]||null;
+  // Every train on this leg right now, from the boarding station onward.
+  function trainsOnLeg(leg,positions){
+    const {dir,stops}=legRide(leg),seen=new Set();
+    return positions.filter(({id,direction,route,stop})=>direction===dir&&leg.routes.includes(route)&&stops.includes(stop)&&!seen.has(id)&&seen.add(id))
+      .sort((a,b)=>stops.indexOf(a.stop)-stops.indexOf(b.stop)||a.id.localeCompare(b.id));
   }
   const within=(a,b)=>a.stops.every(s=>b.stops.includes(s));
   // Other lines that make the same trip on the same tracks, such as the 4 and 5 next to the 6.
@@ -257,5 +258,5 @@
       remove:id=>inOrder(()=>change(()=>list.filter(c=>c.id!==id),()=>call('delete_my_commute',{p_commute_id:id})))
     };
   }
-  return {QUICK_MAX,createQuickTrips,MAX,MAX_LEGS,NAME_MAX,lines,storageKey,stationName,stationsFor,destinationsFor,directionLabel,ride,legRide,feedPositions,positionForLeg,alsoFor,transfersAt,connects,planTrip,missingLines,routesOf,isValid,defaultName,describe,load,save,upsert,reverse,locate,matches,createStore};
+  return {QUICK_MAX,createQuickTrips,MAX,MAX_LEGS,NAME_MAX,lines,storageKey,stationName,stationsFor,destinationsFor,directionLabel,ride,legRide,feedPositions,trainsOnLeg,alsoFor,transfersAt,connects,planTrip,missingLines,routesOf,isValid,defaultName,describe,load,save,upsert,reverse,locate,matches,createStore};
 });

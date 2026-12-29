@@ -255,40 +255,62 @@
 
     const commuteMarkers = new WeakMap();
     // Each train on the commute has its own marker: the first belongs to the first leg, and so on.
-    function placeCommuteTrain(strip,leg,position,slide=false) {
-      const markers=commuteMarkers.get(strip)||commuteMarkers.set(strip,[]).get(strip);
-      const train=strip.querySelectorAll('.commute-train')[leg],previous=markers[leg];
-      const stop=position&&[...strip.querySelectorAll('.commute-stop')].find(item=>item.dataset.stops.split(' ').includes(`${leg}:${position.stop}`));
-      train.classList.toggle('is-live',!!stop);
-      if(!stop){markers[leg]=null;return null;}
-      const center=stop.offsetLeft+stop.offsetWidth/2,back=stop.classList.contains('runs-back');
-      const x=center+(position.status===1?-10:back?13:-33),y=stop.offsetTop+7;
-      const transform=`translate3d(${Math.max(0,x)}px,${y}px,0)`;
-      if(train.style.transform!==transform){
-        const from=getComputedStyle(train).transform;
-        train.getAnimations().forEach(animation=>animation.cancel());
-        train.style.transform=transform;
-        if(slide&&previous?.position.id===position.id&&previous.y===y&&!reduceCommuteMotion()&&from!=='none'){
-          train.animate([{transform:from},{transform}],{duration:540,easing:'cubic-bezier(.2,.75,.25,1)'});
-        }
+    // Puts every train on the line: over the station it is stopped at, or halfway to the one it is heading for.
+    function placeCommuteTrains(strip,slide=false) {
+      const trains=commuteMarkers.get(strip),stops=[...strip.querySelectorAll('.commute-stop')];
+      if(!trains||!strip.clientWidth)return;
+      const spots=new Map();
+      for(const train of trains.values()){
+        const key=`${train.at}:${train.stopped}`;
+        spots.set(key,[...(spots.get(key)||[]),train]);
       }
-      markers[leg]={position,stop,y};
-      return stop;
+      for(const group of spots.values()){
+        const {at,stopped}=group[0],stop=stops[at],before=stops[at-1],back=stop.classList.contains('runs-back')?-1:1;
+        const center=stop.offsetLeft+stop.offsetWidth/2;
+        const x=stopped?center:before?.offsetTop===stop.offsetTop?(center+before.offsetLeft+before.offsetWidth/2)/2:center-back*stop.offsetWidth*.36;
+        const gap=Math.min(17,stop.offsetWidth*.6/group.length);
+        group.forEach((train,i)=>{
+          const left=x-back*(i-(group.length-1)/2)*gap-11,place=[Math.max(0,Math.min(strip.clientWidth-22,left)),stop.offsetTop+3];
+          const transform=`translate3d(${place[0]}px,${place[1]}px,0)`,{el,place:old}=train;
+          train.place=place;
+          if(el.style.transform===transform)return;
+          const from=old&&getComputedStyle(el).transform;
+          el.getAnimations().forEach(animation=>animation.cancel());
+          el.style.transform=transform;
+          // Slide to a nearby spot. A longer jump, or one across rows, just appears.
+          if(slide&&from&&from!=='none'&&old[1]===place[1]&&!reduceCommuteMotion())el.animate([{transform:from},{transform}],{duration:700,easing:'cubic-bezier(.2,.75,.25,1)'});
+        });
+      }
     }
 
+    // legs: [{ available, trains }], with every train that is on that part of the trip.
     function updateCommuteTrains(map,legs){
-      const strip=map.querySelector('.commute-stops'),labels=map.querySelectorAll('.commute-train-status');
-      const reached=legs.map(({position},leg)=>{
-        const stop=placeCommuteTrain(strip,leg,position,true),label=labels[leg];
-        label.hidden=!stop;
-        if(!stop)return null;
-        const station=stop.querySelector('span').textContent;
-        const state=position.older?(position.status===1?'last reported at':'last reported toward'):['arriving at','at','toward'][position.status];
-        label.textContent=`Live data · ${position.service} train ${state} ${station}`;
-        return stop;
-      });
-      strip.querySelectorAll('.commute-stop').forEach(stop=>stop.classList.toggle('is-train-stop',reached.includes(stop)));
+      const strip=map.querySelector('.commute-stops'),stops=[...strip.querySelectorAll('.commute-stop')];
+      const old=commuteMarkers.get(strip)||new Map(),now=new Map(),words=[];
+      legs.forEach(({trains},leg)=>trains.forEach(position=>{
+        const at=stops.findIndex(stop=>stop.dataset.stops.split(' ').includes(`${leg}:${position.stop}`)),stopped=position.status===1;
+        // Before a transfer the line belongs to the other train, so this one shows once it reaches the station.
+        if(at<0||(stops[at].dataset.leg!==String(leg)&&position.status===2))return;
+        const key=`${leg}/${position.id}`,el=old.get(key)?.el||document.createElement('span');
+        if(!el.isConnected){
+          el.className='commute-train';el.setAttribute('aria-hidden','true');el.textContent=position.route;
+          el.style.setProperty('--train',routeColors[position.route]||'#3e526a');el.style.setProperty('--ink',/^[NQRW]$/.test(position.route)?'#15181d':'#fff');
+          strip.append(el);
+        }
+        el.classList.toggle('is-older',position.older);
+        now.set(key,{el,at,stopped,place:old.get(key)?.place});
+        words.push(`${position.service} train ${position.older?'last reported ':''}${stopped?'at':'heading to'} ${stops[at].querySelector('span').textContent}`);
+      }));
+      old.forEach(({el},key)=>{if(!now.has(key))el.remove();});
+      commuteMarkers.set(strip,now);
+      placeCommuteTrains(strip,true);
+      const count=map.querySelector('.commute-count'),html=`${now.size?`${now.size} train${now.size===1?'':'s'}`:'No trains'} on your route right now${words.length?`<span class="sr-only">: ${safe(words.join(', '))}</span>`:''}`;
+      count.hidden=!legs.some(leg=>leg.available);
+      if(count.dataset.html!==html){count.dataset.html=html;count.innerHTML=html;}
     }
+
+    const unconfirmedNote=rows=>!rows.length?'':rows.length>1?'The dotted times aren\u2019t confirmed yet, so those trains may not come.':
+      `The ${rows[0].unit?`${rows[0].value} ${rows[0].unit} train`:'train due now'} isn\u2019t confirmed yet, so it may not come.`;
 
     // legs: [{ available, rows, why, dates, lately }], worded by next-trains.js. Runs every second, so it only redraws changes.
     function updateNextTrains(map,legs){
@@ -299,12 +321,12 @@
         const signature=JSON.stringify([available,rows,why,dates,full]);
         if(section.dataset.signature===signature)return;
         section.dataset.signature=signature;
-        section.querySelector('ol').innerHTML=rows.map(row=>`<li>${badge(row.route,'small')}<div><small>${safe(row.label)}</small> <strong>${safe(row.value)}${row.unit?` <span>${safe(row.unit)}</span>`:''}</strong></div>${row.unconfirmed?'<em>Not confirmed yet</em>':row.percent?`<b>${safe(row.percent)}<span class="sr-only"> right within 2 minutes</span></b>`:''}</li>`).join('');
+        section.querySelector('ol').innerHTML=rows.map(row=>`<li${row.unconfirmed?' class="is-unconfirmed"':''}>${badge(row.route,'small')}<span class="sr-only">${safe(row.label)} </span><strong>${safe(row.value)}${row.unit?` <span>${safe(row.unit)}</span>`:''}</strong>${row.unconfirmed?'<span class="sr-only">, not confirmed yet</span>':row.percent?`<b>${safe(row.percent)}<span class="sr-only"> right within 2 minutes</span></b>`:''}</li>`).join('');
         section.classList.toggle('has-percent',!!why);
         const status=section.querySelector('p[role="status"]');
         status.textContent=rows.length?'':available?'No trains listed for this trip right now':'Arrival times unavailable';
         status.hidden=!!rows.length;
-        section.querySelector('.commute-unconfirmed').textContent=rows.some(row=>row.unconfirmed)?'No train assigned yet, so it may not come.':'';
+        section.querySelector('.commute-unconfirmed').textContent=unconfirmedNote(rows.filter(row=>row.unconfirmed));
         const note=section.querySelector('.commute-why');
         if(note)note.innerHTML=!why?'':full?`<b>${safe(why.percent)} means:</b> ${safe(why.text)} Based on ${safe(dates)}.`:`Based on ${safe(dates)}.`;
       });
@@ -345,7 +367,7 @@
     function enhanceCommuteMap(map, reveal) {
       const resize = new ResizeObserver(entries => entries.forEach(({target})=>{
         layOutStops(target);
-        commuteMarkers.get(target)?.forEach((marker,leg)=>{if(marker)placeCommuteTrain(target,leg,marker.position);});
+        placeCommuteTrains(target);
       }));
       for (const strip of map.querySelectorAll('.commute-stops')) { layOutStops(strip); resize.observe(strip); }
       map.querySelector('.commute-foot a').onclick = event => {

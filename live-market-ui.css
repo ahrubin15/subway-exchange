@@ -77,11 +77,8 @@ html:has(.sx-live-redesign) { scrollbar-gutter:stable; }
 .sx-live-redesign #liveCommutes .commute-map .tiny-action { border-color:#474c55; background:#262a32; }
 .sx-live-redesign #liveCommutes .commute-map .tiny-action:hover { border-color:#777d8a; }
 .sx-live-redesign #liveCommutes .commute-strip { gap:0; padding:0 0 10px; }
-.sx-live-redesign #liveCommutes .commute-rides { display:grid; gap:5px; padding:11px 0 9px; }
-.sx-live-redesign #liveCommutes .commute-leg-head { flex-wrap:nowrap; gap:5px; color:#b7bdc7; font-size:13px; font-weight:500; line-height:1.3; }
 .sx-live-redesign #liveCommutes .commute-leg-head .roundel { flex:none; }
 .sx-live-redesign #liveCommutes .commute-leg-head b { color:#f2f3f5; font-weight:650; }
-.sx-live-redesign #liveCommutes .commute-ride .commute-train-status { min-height:0; padding-bottom:2px; }
 .sx-live-redesign #liveCommutes .commute-change { color:#f5d783; font-size:11px; font-style:normal; font-weight:650; line-height:1.25; }
 .sx-live-redesign #liveCommutes .commute-stops { position:relative; display:grid; gap:0; padding:0 8px; overflow:visible; }
 .sx-live-redesign #liveCommutes .commute-line { position:absolute; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
@@ -117,29 +114,11 @@ html:has(.sx-live-redesign) { scrollbar-gutter:stable; }
 .sx-live-redesign #liveCommutes .commute-stop:focus-visible i,.sx-live-redesign #liveCommutes .commute-stop.is-on i { scale:1.17; box-shadow:0 0 0 2px #e9c773,0 0 12px 2px color-mix(in srgb,var(--train) 72%,transparent); }
 @media(hover:hover) { .sx-live-redesign #liveCommutes .commute-stop:not(:disabled):hover i { scale:1.14; } }
 .sx-live-redesign #liveCommutes .commute-stop b { padding:2px 6px; border-radius:5px; color:#f0d38a; background:#dcb55920; font-size:11px; }
-.sx-live-redesign #liveCommutes .commute-train { position:absolute; top:0; left:0; z-index:2; width:20px; height:14px; opacity:0; pointer-events:none; border:1px solid #e7edf7; border-radius:6px 6px 4px 4px; background:#2d333e; box-shadow:0 0 0 1px var(--train),0 0 11px var(--train); }
-.sx-live-redesign #liveCommutes .commute-train.is-live { opacity:1; }
-.sx-live-redesign #liveCommutes .commute-train::before { content:""; position:absolute; top:2px; left:3px; right:3px; height:4px; border-radius:2px; background:linear-gradient(90deg,#e5ecf6 42%,#2d333e 42% 58%,#e5ecf6 58%); }
-.sx-live-redesign #liveCommutes .commute-train::after { content:""; position:absolute; left:3px; bottom:2px; width:2px; height:2px; border-radius:50%; background:#ffe09a; box-shadow:10px 0 #ffe09a; }
-.sx-live-redesign #liveCommutes .commute-train-status { display:flex; flex-wrap:wrap; align-items:center; gap:3px 12px; padding:0 15px; min-height:24px; color:#bbc5cd; font-size:12px; }
-.sx-live-redesign #liveCommutes .commute-stop.is-train-stop i::after { content:""; position:absolute; inset:-5px; border:1px solid #f0e6ce; border-radius:50%; box-shadow:0 0 12px 3px var(--train); opacity:.7; animation:lr-commute-signal 2.2s ease-in-out infinite; }
-/* The next three trains share one short row above the map. */
-.sx-live-redesign #liveCommutes .commute-next-trains { padding:0 15px 6px; color:#bbc5cd; font-size:12px; line-height:1.4; }
-.sx-live-redesign #liveCommutes .commute-next-trains ol { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; max-width:560px; margin:0; padding:0; list-style:none; }
 .sx-live-redesign #liveCommutes .commute-next-trains ol:empty { display:none; }
-.sx-live-redesign #liveCommutes .commute-next-trains li { display:flex; flex-wrap:wrap; align-items:center; gap:0 6px; padding:6px 9px; border:1px solid #ffffff18; border-radius:8px; }
-.sx-live-redesign #liveCommutes .commute-next-trains li .roundel { display:none; }
-.sx-live-redesign #liveCommutes .commute-next-trains.has-lines li .roundel { display:inline-flex; flex:none; width:22px; height:22px; margin:0; font-size:12px; border-width:1px; }
-.sx-live-redesign #liveCommutes .commute-next-trains li div { display:flex; flex-direction:column; min-width:0; }
-.sx-live-redesign #liveCommutes .commute-next-trains li strong { color:#fff; font-size:17px; font-weight:650; line-height:1.2; font-variant-numeric:tabular-nums; white-space:nowrap; }
-.sx-live-redesign #liveCommutes .commute-next-trains li strong span { font-size:.75em; font-weight:600; }
-.sx-live-redesign #liveCommutes .commute-next-trains li small { font-size:12px; line-height:1.3; }
 .sx-live-redesign #liveCommutes .commute-next-trains li > b { margin-left:auto; color:#f2f3f5; font-size:13px; }
-.sx-live-redesign #liveCommutes .commute-next-trains li em { flex-basis:100%; color:#f5d783; font-size:11px; font-style:normal; font-weight:600; line-height:1.3; }
 .sx-live-redesign #liveCommutes .commute-next-trains p { margin:0; padding-top:4px; }
 .sx-live-redesign #liveCommutes .commute-next-trains p:empty { display:none; }
 .sx-live-redesign #liveCommutes .commute-next-trains p b { color:#f2f3f5; }
-.sx-live-redesign #liveCommutes .commute-next-trains .commute-unconfirmed { color:#f5d783; }
 .sx-live-redesign #liveCommutes .commute-accuracy { padding:0 15px; border-top:1px solid #ffffff18; color:#bbc5cd; font-size:12px; line-height:1.5; }
 .sx-live-redesign #liveCommutes .commute-accuracy summary { display:flex; align-items:center; width:max-content; min-height:44px; color:#f2d88e; cursor:pointer; text-decoration:underline; text-underline-offset:3px; }
 .sx-live-redesign #liveCommutes .commute-accuracy p { max-width:68ch; margin:0 0 8px; }
@@ -147,8 +126,6 @@ html:has(.sx-live-redesign) { scrollbar-gutter:stable; }
 .sx-live-redesign #liveCommutes .commute-accuracy li { display:flex; align-items:center; gap:8px; min-height:34px; }
 .sx-live-redesign #liveCommutes .commute-accuracy li .roundel { flex:none; width:22px; height:22px; margin:0; font-size:12px; border-width:1px; }
 .sx-live-redesign #liveCommutes .commute-accuracy b { color:#f2f3f5; }
-@keyframes lr-commute-signal { 0%,100% { opacity:.38; scale:1; } 50% { opacity:.82; scale:1.5; } }
-.sx-live-redesign #liveCommutes .commute-stop.is-train-stop span { color:#f1f2f5; }
 .sx-live-redesign #liveCommutes .commute-selection { display:flex; align-items:center; flex-wrap:wrap; gap:5px 12px; padding:6px 15px; color:#e8d29c; background:#e9bc4c12; font-size:12px; }
 .sx-live-redesign #liveCommutes .commute-selection:not([hidden]) { animation:lr-commute-reveal .24s var(--lr-ease) both; }
 .sx-live-redesign #liveCommutes .commute-selection span { flex:1 1 125px; }
@@ -400,7 +377,6 @@ html:has(.sx-live-redesign) { scrollbar-gutter:stable; }
 @keyframes lr-phone-detail-in { from { opacity:0; } to { opacity:1; } }
 @media(prefers-reduced-motion:reduce) {
   .sx-live-redesign #liveCommutes :is(.commute-reveal,.commute-selection,.commute-chip,.commute-stop,.commute-stop i) { animation:none!important; transition:none!important; scale:none!important; }
-  .sx-live-redesign #liveCommutes .commute-stop.is-train-stop i::after { animation:none; }
 }
 @media(prefers-reduced-motion:reduce) { .sx-live-redesign .lr-card,.sx-live-redesign .lr-spotlight,.sx-live-redesign .lr-card .pricebtn,.sx-live-redesign .lr-status i::before,.sx-live-redesign .lr-card-enter,.sx-live-redesign .lr-market-detail,.sx-live-redesign .lr-reward-toast,.sx-live-redesign .lr-reward-toast .nyc-coin,.sx-live-redesign .weekly-celebrate .nyc-coin,.sx-live-redesign .train-overlay:not(.sx-warm),.sx-live-redesign .train-overlay:not(.sx-warm) .train { animation:none!important; transition:none!important; } .sx-live-redesign .market-card.lr-card:hover { transform:none; } }
 
@@ -421,3 +397,35 @@ html:has(.sx-live-redesign) { scrollbar-gutter:stable; }
   .sx-live-redesign #liveCommutes .section-label h2 + .dashes + .chip { margin-left:auto; }
   .sx-live-redesign #liveCommutes .section-label .chip { padding:0 7px; font-size:12px; }
 }
+
+/* One quiet row per train you ride, with its next three times, then every train on the map. */
+.sx-live-redesign #liveCommutes .commute-map { overflow:hidden; }
+.sx-live-redesign #liveCommutes .commute-map-head { padding-bottom:0; border-bottom:0; }
+.sx-live-redesign #liveCommutes .commute-map .tiny-action { border-color:transparent; background:#ffffff0d; }
+.sx-live-redesign #liveCommutes .commute-foot { padding-block:2px 6px; }
+.sx-live-redesign #liveCommutes .commute-foot .btn { padding-inline:0; border:0; background:none; box-shadow:none; color:#b7bdc7; font-weight:600; text-decoration:underline; text-underline-offset:3px; }
+.sx-live-redesign #liveCommutes .commute-foot .btn:hover { color:#fff; }
+.sx-live-redesign #liveCommutes .commute-rides { display:grid; }
+.sx-live-redesign #liveCommutes .commute-ride { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 14px; padding:11px 15px; border-bottom:1px solid #ffffff12; }
+.sx-live-redesign #liveCommutes .commute-leg-head { flex:1 1 150px; flex-wrap:nowrap; gap:4px; min-height:0; padding:0; color:#b7bdc7; font-size:12.5px; font-weight:500; line-height:1.3; }
+.sx-live-redesign #liveCommutes .commute-leg-head .roundel { width:26px; height:26px; font-size:14px; border-width:1px; }
+.sx-live-redesign #liveCommutes .commute-leg-head b { display:block; font-size:14.5px; }
+.sx-live-redesign #liveCommutes .commute-leg-head .commute-from { margin:0; }
+.sx-live-redesign #liveCommutes .commute-next-trains { color:#bbc5cd; font-size:12px; line-height:1.4; }
+.sx-live-redesign #liveCommutes .commute-next-trains ol { display:flex; align-items:baseline; gap:15px; margin:0; padding:0; list-style:none; }
+.sx-live-redesign #liveCommutes .commute-next-trains li { display:flex; align-items:center; gap:5px; }
+.sx-live-redesign #liveCommutes .commute-next-trains li .roundel { display:none; }
+.sx-live-redesign #liveCommutes .commute-next-trains.has-lines li .roundel { display:inline-flex; flex:none; width:19px; height:19px; margin:0; font-size:11px; border-width:0; }
+.sx-live-redesign #liveCommutes .commute-next-trains li strong { color:#c9ced6; font-size:16px; font-weight:600; line-height:1.25; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.sx-live-redesign #liveCommutes .commute-next-trains li:first-child strong { color:#fff; font-size:21px; font-weight:700; }
+.sx-live-redesign #liveCommutes .commute-next-trains li strong span { font-size:12px; font-weight:500; color:#b7bdc7; }
+.sx-live-redesign #liveCommutes .commute-next-trains li.is-unconfirmed strong { color:#f5d783; border-bottom:2px dotted #f5d783; }
+.sx-live-redesign #liveCommutes .commute-next-trains .commute-unconfirmed { color:#f5d783; }
+.sx-live-redesign #liveCommutes .commute-count { margin:0; padding:12px 15px 0; color:#b7bdc7; font-size:12.5px; }
+.sx-live-redesign #liveCommutes .commute-strip { padding-top:14px; }
+.sx-live-redesign #liveCommutes .commute-line path { stroke-width:6; stroke-linecap:round; }
+.sx-live-redesign #liveCommutes .commute-stop i { top:9px; width:10px; height:10px; margin-left:-5px; border:0; background:#f1f2f3; }
+.sx-live-redesign #liveCommutes .commute-stop.is-end i { top:5px; width:18px; height:18px; margin-left:-9px; border:4px solid #1f2329; box-shadow:0 0 0 2px #f1f2f3; }
+.sx-live-redesign #liveCommutes .commute-train { position:absolute; top:0; left:0; z-index:2; display:grid; place-items:center; box-sizing:border-box; width:22px; height:22px; padding-bottom:3px; border:2px solid #fff; border-radius:8px 8px 5px 5px; background:var(--train); color:var(--ink); font-size:11px; font-weight:800; line-height:1; pointer-events:none; box-shadow:0 2px 6px #0009; }
+.sx-live-redesign #liveCommutes .commute-train::after { content:""; position:absolute; left:2px; right:2px; bottom:1px; height:3px; background:radial-gradient(circle at 1.5px 1.5px,#fff3c4 1.4px,transparent 1.6px) left/3px 3px no-repeat,radial-gradient(circle at 1.5px 1.5px,#fff3c4 1.4px,transparent 1.6px) right/3px 3px no-repeat; }
+.sx-live-redesign #liveCommutes .commute-train.is-older { opacity:.55; }
