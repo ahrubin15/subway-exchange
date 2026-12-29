@@ -71,6 +71,17 @@ const local={
   get_my_commutes:()=>(data.commutes||[]).map(c=>({...c})),
   save_my_commute({p_commute_id,p_name,p_legs}){const list=data.commutes||=[],c={commute_id:p_commute_id,commute_name:p_name,legs:p_legs},i=list.findIndex(x=>x.commute_id===p_commute_id);if(i<0&&list.length>=6)fail('Commute limit reached');if(i<0)list.push(c);else list[i]=c;keep();return p_commute_id;},
   delete_my_commute({p_commute_id}){const n=(data.commutes||[]).length;data.commutes=(data.commutes||[]).filter(c=>c.commute_id!==p_commute_id);keep();return data.commutes.length<n;},
+  // Pretend numbers, to check the layout. Real ones will come from the accuracy_tags table.
+  get_accuracy_tags({p_stops}){
+    const ago=n=>new Date(Date.now()-n*86400000).toISOString().slice(0,10),rows=[];
+    ['0-2','2-5','5-10','10-15','15-20'].forEach((minutes_away,i)=>{for(const line of '1234567'){
+      const add=(scope,stop_id,percent,days)=>rows.push({scope,line,stop_id,minutes_away,pct_within_2_min:percent-6*i,first_day:ago(days),last_day:ago(1)});
+      for(const stop of p_stops){add('ALL',stop,98,25);add('WEEK',stop,96,7);}
+      add('YESTERDAY','',97,1);
+    }});
+    return rows;
+  },
+  get_line_accuracy({p_line}){const day=n=>new Date(Date.now()-n*86400000).toISOString().slice(0,10),last=day(1);return [{pct_within_2_min:80+p_line.charCodeAt(0)%15,first_day:last.slice(0,8)+'01',last_day:last}];},
   get_my_crews:()=>data.crews.map(c=>({crew_id:c.crew_id,crew_name:c.crew_name,is_captain:c.is_captain,member_count:c.members.length+1})),
   get_crew_leaderboard({p_crew}){const c=crewOf(p_crew),rows=others(c.members);if(!c.is_captain&&rows[0])rows[0].is_captain=true;return rank([mine(c.is_captain),...rows]);},
   get_player_leaderboard:()=>rank([mine(false),...others([['sample_maya',342000],['sample_dre',298000],['sample_nadia',124000],['sample_lou',98000],['sample_theo',-12000]])]),

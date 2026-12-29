@@ -250,7 +250,7 @@ window.SubwayLivePreview = {
       main.innerHTML='<div class="notice" role="status">Restoring your session...</div>';
       try{
         if(localTest)document.querySelector('.demo-strip').textContent='LOCAL TEST ACCOUNT · LIVE MARKET QUOTES · SIMULATED ACCOUNT TOKENS';
-        const {createClient}=await import(localTest?'./local-test.js?v=commute-example-1':'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/+esm');
+        const {createClient}=await import(localTest?'./local-test.js?v=next-trains-2':'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/+esm');
         authClient=createClient(url,key,{auth:{storageKey:authStorageKey,persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
         authClient.auth.onAuthStateChange((event,session)=>{
           // Do not await Supabase calls inside this callback (the SDK holds an auth lock).
@@ -782,7 +782,11 @@ window.SubwayLivePreview = {
       });
     }
     const classicBullet=(r,size='')=>`<span class="roundel ${size}" style="--bg:${routeColors[r]||'#3e526a'};--fg:${['N','Q','R','W'].includes(r)?'#17253a':'#fff'}">${safe(r)}</span>`;
-    const liveUI=document.body.classList.contains('sx-live-redesign')?window.SubwayMarketUI?.create({safe,fmt,badge:classicBullet,routeColors,time}):null;
+    // Accuracy percentages stay hidden unless the address has ?tags=1. See docs/accuracy-tags.md.
+    const showAccuracy=new URLSearchParams(location.search).get('tags')==='1';
+    // Guests open market pages too, so this doesn't need a signed-in session.
+    const lineScores=showAccuracy?async line=>{const {data,error}=await authClient.rpc('get_line_accuracy',{p_line:line}).abortSignal(AbortSignal.timeout(8000));if(error)throw error;return data;}:null;
+    const liveUI=document.body.classList.contains('sx-live-redesign')?window.SubwayMarketUI?.create({safe,fmt,badge:classicBullet,routeColors,time,lineScores}):null;
     const linkParams=new URLSearchParams(location.search);
     // A market named in the address, waiting for its row to load so its ticket can open over the board.
     let linkedMarket=liveUI&&restored?linkParams.get('market')||'':'';
@@ -856,6 +860,8 @@ window.SubwayLivePreview = {
       ['gtfs-g',['G']],['gtfs-jz',['J','Z']],['gtfs-l',['L']],['gtfs-nqrw',['N','Q','R','W']],
     ]);
     const trainFeeds=new Map(),trackedCommutes=new WeakMap();
+    const nextTrainApi=window.SubwayNextTrains||null;
+    const accuracyTags=nextTrainApi&&showAccuracy?nextTrainApi.createTagStore({call:args=>rpc('get_accuracy_tags',state.token,args)}):null;
     let gtfsDecoder;
     async function loadTrainPositions(feed){
       const control=new AbortController(),timer=setTimeout(()=>control.abort(),8000);
@@ -865,32 +871,49 @@ window.SubwayLivePreview = {
           .catch(error=>{gtfsDecoder=null;throw error;});
         const [decoder,response]=await Promise.all([gtfsDecoder,fetch(subwayFeedBase+feed,{signal:control.signal,credentials:'omit'})]);
         if(!response.ok)return null;
-        const message=decoder.decode(new Uint8Array(await response.arrayBuffer()));
+        const bytes=new Uint8Array(await response.arrayBuffer()),message=decoder.decode(bytes);
         window.sxLog?.trains(feed,Number(message.header?.timestamp)*1000);
-        return commuteApi.feedPositions(message);
+        return {positions:commuteApi.feedPositions(message),trips:nextTrainApi?.feedTrips(message,bytes)||null};
       }catch{return null;}
       finally{clearTimeout(timer);}
     }
     function refreshCommutePositions(commute,panel){
       const now=Date.now(),prior=trackedCommutes.get(panel);
-      if(document.hidden||prior?.next>now)return;
-      const tracking={next:now+20000,previous:prior?.previous||[]};
+      if(document.hidden)return;
+      prior?.tick?.(); // called every second, so the minutes count down between feeds
+      if(prior?.next>now)return;
+      const tracking={next:now+20000,tick:prior?.tick};
       trackedCommutes.set(panel,tracking);
       const routes=commuteApi.routesOf(commute);
       const feeds=[...subwayFeeds].filter(([,services])=>services.some(route=>routes.includes(route)));
       Promise.all(feeds.map(async ([name,services])=>{
         let entry=trainFeeds.get(name);
         if(!entry||entry.until<=now){entry={until:now+18000,promise:loadTrainPositions(name)};trainFeeds.set(name,entry);}
-        return {services,positions:await entry.promise};
+        return {services,...await entry.promise};
       })).then(results=>{
         if(!panel.isConnected||trackedCommutes.get(panel)!==tracking)return;
-        const legs=commute.legs.map((leg,index)=>{
+        const legs=commute.legs.map(leg=>{
           const covered=results.filter(({services,positions})=>positions&&services.some(route=>leg.routes.includes(route)));
-          const position=commuteApi.positionForLeg(leg,covered.flatMap(item=>item.positions),tracking.previous[index]);
-          return {position,available:!!covered.length};
+          return {trains:commuteApi.trainsOnLeg(leg,covered.flatMap(item=>item.positions)),available:!!covered.length};
         });
-        tracking.previous=legs.map(({position})=>position?.id);
         liveUI.updateCommuteTrains(panel,legs);
+        if(!nextTrainApi)return;
+        const boarding=commute.legs.map(leg=>{
+          const covered=results.filter(({services,trips})=>trips&&services.some(route=>leg.routes.includes(route)));
+          return {leg,dir:commuteApi.legRide(leg).dir,available:!!covered.length,trips:covered.flatMap(item=>item.trips)};
+        });
+        tracking.tags=prior?.tags;
+        tracking.tick=()=>{
+          const now=Date.now();
+          liveUI.moveCommuteTrains(panel);
+          liveUI.updateNextTrains(panel,boarding.map(({leg,dir,available,trips})=>({available,...nextTrainApi.describe(nextTrainApi.nextTrains(leg,dir,trips,now),tracking.tags,now)})));
+        };
+        tracking.tick();
+        // Tags load on their own, so slow or missing ones never hold up the trains.
+        accuracyTags?.load(commute.legs.map(leg=>leg.from+commuteApi.legRide(leg).dir)).then(tags=>{
+          tracking.tags=tags;
+          if(panel.isConnected&&trackedCommutes.get(panel)===tracking)tracking.tick();
+        });
       });
     }
     const activeCommute=()=>commutes.find(c=>c.id===selectedCommute)||null;
@@ -959,16 +982,16 @@ window.SubwayLivePreview = {
         // One row per train, then one map for the whole trip that changes color at each transfer.
         '<div class="commute-rides">'+c.legs.map((l,i)=>{
           const trip=commuteApi.legRide(l),off=l.routes.filter(r=>!inGame(r));
-          return '<div class="commute-ride"><div class="commute-leg-head">'+l.routes.map(r=>classicBullet(r,'small')).join('')+'<span><b>'+safe(commuteApi.directionLabel(l.from,trip.dir))+'</b> from '+name(l.from)+
-            (off.length?' \u00b7 <em>'+(off.length===l.routes.length?'':safe(off.join(', '))+' ')+'not in the game yet</em>':'')+'</span></div>'+(liveUI?'<div class="commute-train-status" hidden></div>':'')+'</div>';
+          return '<div class="commute-ride"><div class="commute-leg-head">'+l.routes.map(r=>classicBullet(r,'small')).join('')+'<span><b>'+safe(commuteApi.directionLabel(l.from,trip.dir))+'</b> <span class="commute-from">from '+name(l.from)+'</span>'+
+            (off.length?' \u00b7 <em>'+(off.length===l.routes.length?'':safe(off.join(', '))+' ')+'not in the game yet</em>':'')+'</span></div>'+(liveUI?(nextTrainApi?'<section class="commute-next-trains'+(l.routes.length>1?' has-lines':'')+'" data-station="'+name(l.from)+'"><h3 class="sr-only">Next trains at '+name(l.from)+'</h3>'+(accuracyTags?'<div class="commute-columns"><span>MTA estimate, and how often it is right within 2 min</span></div>':'')+'<ol></ol><p role="status">Checking arrival times…</p>'+(accuracyTags?'<p class="commute-why"></p>':'')+'<p class="commute-unconfirmed"></p></section>':''):'')+'</div>';
         }).join('')+'</div>'+
-        '<div class="commute-strip" role="group" aria-label="Stations on this commute"><div class="commute-stops">'+
-        (liveUI?'<svg class="commute-line" aria-hidden="true">'+c.legs.map(l=>'<path style="--train:'+trainColor(l)+'"/>').join('')+'</svg>'+c.legs.map(l=>'<span class="commute-train" style="--train:'+trainColor(l)+'" aria-hidden="true"></span>').join(''):'')+
+        (liveUI?'<p class="commute-count" hidden></p>':'')+'<div class="commute-strip" role="group" aria-label="Stations on this commute"><div class="commute-stops">'+
+        (liveUI?'<svg class="commute-line" aria-hidden="true">'+c.legs.map(l=>'<path style="--train:'+trainColor(l)+'"/>').join('')+'</svg>':'')+
         c.legs.map((l,i)=>commuteApi.legRide(l).stops.slice(i?1:0).map(s=>{
           const next=s===l.to?c.legs[i+1]:null,other=next&&commuteApi.stationName(next.from)!==commuteApi.stationName(s);
           return '<button type="button" class="commute-stop'+(s===l.from||s===l.to?' is-end':'')+'" style="--train:'+trainColor(next||l)+'" data-leg="'+i+'" data-stops="'+safe(i+':'+s+(next?' '+(i+1)+':'+next.from:''))+'" data-commute-key="stop:'+safe(stopKey(c,i,s))+'"><i aria-hidden="true"></i><span>'+name(s)+'</span>'+
             (next?'<em class="commute-change">Transfer'+(other?' to '+name(next.from):'')+'</em>':'')+'<b hidden></b></button>';
-        }).join('')).join('')+'</div></div>'+(first.to?'':'<p class="commute-hint">Edit this commute to add where you get off, and it will show every station on the way.</p>')+'</div>';
+        }).join('')).join('')+'</div></div>'+(accuracyTags&&liveUI?'<details class="commute-accuracy"><summary>More about these percentages</summary><p>They show how often the MTA\u2019s estimate was within 2 minutes of when the train really came. They change as a train gets closer. Trains further away are harder to predict, so lower numbers are normal.</p><p>There is no percentage for trains 20 minutes or more away, leaving their first station or not confirmed yet, or where we don\u2019t have enough data or aren\u2019t sure of the exact arrival time. Trains we couldn\u2019t follow to a real arrival aren\u2019t counted.</p><ul></ul></details>':'')+(first.to?'':'<p class="commute-hint">Edit this commute to add where you get off, and it will show every station on the way.</p>')+'</div>';
     }
     function renderCommutes(){
       const el=document.getElementById('liveCommutes');if(!el)return;

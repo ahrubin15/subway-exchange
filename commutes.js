@@ -64,23 +64,32 @@
   function feedPositions(feed,now=Date.now()){
     const timestamp=Number(feed?.header?.timestamp)*1000;
     if(!Number.isFinite(timestamp)||timestamp<now-150000||timestamp>now+30000)return null;
-    const positions=[];
+    const positions=[],ahead=new Map(),known=id=>typeof id==='string'?id.replace('H19','H04'):''; // the site uses one ID for Broad Channel
+    for(const {tripUpdate} of feed.entity||[])if(tripUpdate?.trip?.tripId)ahead.set(tripUpdate.trip.tripId,(tripUpdate.stopTimeUpdate||[]).map(({stopId,arrival,departure})=>({id:known(stopId),due:(Number(arrival?.time)||Number(departure?.time)||0)*1000})));
     for(const {vehicle} of feed.entity||[]){
-      const service=vehicle?.trip?.routeId,trip=vehicle?.trip?.tripId,stopId=vehicle?.stopId;
-      if(!service||!trip||typeof stopId!=='string'||!/[NS]$/.test(stopId))continue;
+      const service=vehicle?.trip?.routeId,trip=vehicle?.trip?.tripId,last=known(vehicle?.stopId),observed=Number(vehicle?.timestamp)*1000||0;
+      // The lettered feeds list trips up to an hour before they leave: no stop count yet, and a time that is still to come.
+      if(!(vehicle?.currentStopSequence>0)&&observed>timestamp+30000)continue;
+      // They also keep a train "stopped" at its last station until it reaches the next one. Once that station is off the
+      // trip's list the train has left, so it is on its way to the first one still listed.
+      const stops=ahead.get(trip)||[],left=vehicle?.currentStatus===1&&stops.length>0&&!stops.some(stop=>stop.id===last);
+      const stopId=left?stops[0].id:last,due=stops.find(stop=>stop.id===stopId)?.due||0;
+      if(!service||!trip||!/[NS]$/.test(stopId))continue;
       const route=/^[67]X$/.test(service)?service[0]:['GS','FS','H'].includes(service)?'S':service;
-      const stop=stopId.slice(0,-1),direction=stopId.at(-1),status=vehicle.currentStatus??2;
+      const stop=stopId.slice(0,-1),direction=stopId.at(-1),status=left?2:vehicle.currentStatus??2;
       if(!isLine(route)||!stationName(stop)||![0,1,2].includes(status))continue;
-      const observed=Number(vehicle.timestamp)*1000;
-      positions.push({id:`${service}/${vehicle.trip.startDate||''}/${trip}`,service,route,stop,direction,status,older:Number.isFinite(observed)&&observed>0&&timestamp-observed>90000});
+      // A moving train can go a while without an update, so it only counts as old once it is also overdue.
+      const older=observed>0&&timestamp-observed>90000&&(status===1||due<timestamp-60000);
+      positions.push({id:`${service}/${vehicle.trip.startDate||''}/${trip}`,service,route,stop,direction,status,older,from:left?last.slice(0,-1):'',seen:observed,due});
     }
     return positions;
   }
 
-  function positionForLeg(leg,positions,previousId){
-    const {dir,stops}=legRide(leg);
-    const candidates=positions.filter(position=>position.direction===dir&&leg.routes.includes(position.route)&&stops.includes(position.stop));
-    return candidates.find(position=>position.id===previousId)||candidates.sort((a,b)=>Number(a.older)-Number(b.older)||stops.indexOf(a.stop)-stops.indexOf(b.stop)||a.id.localeCompare(b.id))[0]||null;
+  // Every train on this leg right now, from the boarding station onward.
+  function trainsOnLeg(leg,positions){
+    const {dir,stops}=legRide(leg),seen=new Set();
+    return positions.filter(({id,direction,route,stop})=>direction===dir&&leg.routes.includes(route)&&stops.includes(stop)&&!seen.has(id)&&seen.add(id))
+      .sort((a,b)=>stops.indexOf(a.stop)-stops.indexOf(b.stop)||a.id.localeCompare(b.id));
   }
   const within=(a,b)=>a.stops.every(s=>b.stops.includes(s));
   // Other lines that make the same trip on the same tracks, such as the 4 and 5 next to the 6.
@@ -257,5 +266,5 @@
       remove:id=>inOrder(()=>change(()=>list.filter(c=>c.id!==id),()=>call('delete_my_commute',{p_commute_id:id})))
     };
   }
-  return {QUICK_MAX,createQuickTrips,MAX,MAX_LEGS,NAME_MAX,lines,storageKey,stationName,stationsFor,destinationsFor,directionLabel,ride,legRide,feedPositions,positionForLeg,alsoFor,transfersAt,connects,planTrip,missingLines,routesOf,isValid,defaultName,describe,load,save,upsert,reverse,locate,matches,createStore};
+  return {QUICK_MAX,createQuickTrips,MAX,MAX_LEGS,NAME_MAX,lines,storageKey,stationName,stationsFor,destinationsFor,directionLabel,ride,legRide,feedPositions,trainsOnLeg,alsoFor,transfersAt,connects,planTrip,missingLines,routesOf,isValid,defaultName,describe,load,save,upsert,reverse,locate,matches,createStore};
 });

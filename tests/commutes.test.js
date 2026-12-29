@@ -75,10 +75,26 @@ test('live vehicle markers use reported stops, the correct direction, and a fres
   const feed={header:{timestamp},entity:[train('front','6','632N',1),train('next','6','631N',2),train('other-way','6','632S',1),train('express','7X','721N',0,100),train('no-position','7','',2)]};
   const positions=C.feedPositions(feed,now);
   assert.deepEqual(positions.map(({route,stop,status,older})=>[route,stop,status,older]),[['6','632',1,false],['6','631',2,false],['6','632',1,false],['7','721',0,true]]);
-  assert.equal(C.positionForLeg(work.legs[0],positions).stop,'632');
-  assert.equal(C.positionForLeg(work.legs[0],positions,positions[1].id).stop,'631');
-  assert.equal(C.positionForLeg(work.legs[1],positions).service,'7X');
+  assert.deepEqual(C.trainsOnLeg(work.legs[0],[...positions,positions[0]]).map(train=>train.stop),['632','631'],'every train once, in order, one direction only');
+  assert.deepEqual(C.trainsOnLeg(work.legs[1],positions).map(train=>train.service),['7X']);
   assert.equal(C.feedPositions(feed,now+151000),null);
+});
+
+test('lettered trains: ones that have not left are skipped, and ones between stations are heading to the next',()=>{
+  // From the MTA's B feed on December 29, 2026 at 1:45 PM.
+  const now=1798569919000,at=seconds=>now/1000+seconds;
+  const entity=(tripId,stopId,sequence,seconds,stops,currentStatus=1)=>[
+    {tripUpdate:{trip:{tripId,routeId:'B'},stopTimeUpdate:stops.map(([id,due])=>({stopId:id,arrival:{time:at(due)},departure:{time:at(due)}}))}},
+    {vehicle:{trip:{tripId,routeId:'B'},stopId,...(sequence?{currentStopSequence:sequence}:{}),currentStatus,timestamp:at(seconds)}}];
+  const feed={header:{timestamp:now/1000},entity:[
+    ...entity('083250','D13S',0,251,[['D13S',251]],undefined),...entity('084400','D13S',0,1121,[['D13S',1121]],2),
+    ...entity('080350','A16S',13,-6,[['A16S',-6],['A17S',60]]),
+    ...entity('077100','A20S',27,-347,[['A21S',60]]),
+    ...entity('081950','D13S',0,-61,[['A15S',60]]),
+  ]};
+  const trains=C.feedPositions(feed,now);
+  assert.deepEqual(trains.map(({stop,status,from,older})=>[stop,status,from,older]),[['A16',1,'',false],['A21',2,'A20',false],['A15',2,'D13',false]]);
+  assert.equal(trains[1].due,now+60000);
 });
 
 test('upsert adds, edits, names, and rejects bad input',()=>{

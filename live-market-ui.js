@@ -32,8 +32,8 @@
     return quote.ask_ppm <= agreedPpm ? 'buy' : 'ask';
   }
 
-  function create({ safe, fmt, badge, routeColors, time }) {
-    const marketContext = typeof window === 'undefined' ? null : window.SubwayMarketContext?.create({ safe });
+  function create({ safe, fmt, badge, routeColors, time, lineScores }) {
+    const marketContext = typeof window === 'undefined' ? null : window.SubwayMarketContext?.create({ safe, lineScores });
     const carousels = new WeakMap();
     const freshLabel = (row, now, canTrade) => !canTrade(row) ? 'Updating odds' : secondsLeft(row, now) <= 120 ? 'Closing soon' : 'Live';
     function setStatus(el, row, now, canTrade) {
@@ -255,39 +255,113 @@
 
     const commuteMarkers = new WeakMap();
     // Each train on the commute has its own marker: the first belongs to the first leg, and so on.
-    function placeCommuteTrain(strip,leg,position,slide=false) {
-      const markers=commuteMarkers.get(strip)||commuteMarkers.set(strip,[]).get(strip);
-      const train=strip.querySelectorAll('.commute-train')[leg],previous=markers[leg];
-      const stop=position&&[...strip.querySelectorAll('.commute-stop')].find(item=>item.dataset.stops.split(' ').includes(`${leg}:${position.stop}`));
-      train.classList.toggle('is-live',!!stop);
-      if(!stop){markers[leg]=null;return null;}
-      const center=stop.offsetLeft+stop.offsetWidth/2,back=stop.classList.contains('runs-back');
-      const x=center+(position.status===1?-10:back?13:-33),y=stop.offsetTop+7;
-      const transform=`translate3d(${Math.max(0,x)}px,${y}px,0)`;
-      if(train.style.transform!==transform){
-        const from=getComputedStyle(train).transform;
-        train.getAnimations().forEach(animation=>animation.cancel());
-        train.style.transform=transform;
-        if(slide&&previous?.position.id===position.id&&previous.y===y&&!reduceCommuteMotion()&&from!=='none'){
-          train.animate([{transform:from},{transform}],{duration:540,easing:'cubic-bezier(.2,.75,.25,1)'});
-        }
-      }
-      markers[leg]={position,stop,y};
-      return stop;
+    // A silver subway car seen from the side, nose to the right. CSS turns it around on rows that run back.
+    const trainCar=route=>`<svg viewBox="0 0 38 20"><path d="M4 1h25q4 0 5.7 5L37 14v2.5A2.5 2.5 0 0 1 34.5 19H4a2.5 2.5 0 0 1-2.5-2.5v-13A2.5 2.5 0 0 1 4 1Z" fill="#d9dee6" stroke="#fff" stroke-width="1.4"/><path d="M2.2 13.8h34V16H2.2Z" fill="var(--train)"/><path d="M3.8 4.5h4.4v5.5H3.8zM23.6 4.5h4.2v5.5h-4.2zM29.5 4.5q2.5.5 3.5 5.5h-3.5z" fill="#27303d"/><circle cx="34.3" cy="11.7" r="1.2" fill="#ffd34d"/></svg><b>${safe(route)}</b>`;
+
+    // How far a moving train is from its last station to the next, from 0 to 1. The MTA gives an arrival time, not a place.
+    function trainProgress({status,seen,due},now=Date.now()){
+      if(!due)return status===0?.8:.5;
+      const done=1-(due-now)/Math.max(due-seen,120000);
+      return Math.max(status===0?.8:.15,Math.min(.85,done));
     }
 
+    // Puts every train on the line: over the station it is stopped at, or part of the way to the next one.
+    function placeCommuteTrains(strip,slide=false) {
+      const trains=commuteMarkers.get(strip),stops=[...strip.querySelectorAll('.commute-stop')];
+      if(!trains?.size||!strip.clientWidth)return;
+      const spot=stop=>({x:stop.offsetLeft+stop.offsetWidth/2,y:stop.offsetTop+4,back:stop.classList.contains('runs-back'),side:(stop.classList.contains('runs-back')?-1:1)*stop.offsetWidth*.36});
+      const rows=new Map();
+      for(const train of trains.values()){
+        const {at,start,position}=train;let x,y,back;
+        if(position.status===1)({x,y,back}=spot(stops[at]));
+        else{
+          const way=start+trainProgress(position)*(at-start),i=Math.floor(way),part=way-i,to=spot(stops[i+1]),from=i<0?null:spot(stops[i]);
+          if(from?.y===to.y){x=from.x+(to.x-from.x)*part;({y,back}=to);}
+          else if(from&&part<.5){x=from.x+from.side*part*2;({y,back}=from);}
+          else{x=to.x-to.side*(from?(1-part)*2:1-part);({y,back}=to);}
+        }
+        rows.set(y,[...(rows.get(y)||[]),{train,x,back}]);
+      }
+      const gap=Math.min(24,stops[0].offsetWidth*.27);
+      for(const [y,row] of rows){
+        // Trains that would cover each other spread out side by side, in order.
+        const groups=[];
+        for(const item of row.sort((a,b)=>a.x-b.x)){
+          groups.push({items:[item],x:item.x});
+          for(let n=groups.length;n>1&&groups[n-1].x-groups[n-2].x<(groups[n-1].items.length+groups[n-2].items.length)/2*gap;n--){
+            const last=groups.pop(),items=[...groups[n-2].items,...last.items];
+            groups[n-2]={items,x:items.reduce((sum,{x})=>sum+x,0)/items.length};
+          }
+        }
+        for(const {items,x} of groups)items.forEach(({train,back},i)=>{
+          // The whole group stays inside the card, so trains at the edge don't pile up.
+          const wide=(items.length-1)*gap+38,left=Math.max(0,Math.min(strip.clientWidth-wide,x-wide/2))+i*gap,{el,y:oldY}=train;
+          // Glide along a row. A change of row just appears.
+          el.style.transition=slide&&oldY===y&&!reduceCommuteMotion()?'transform 1s linear':'none';
+          el.style.transform=`translate3d(${left.toFixed(1)}px,${y}px,0)`;
+          // Overlapping trains stack so that each one's letter stays in view.
+          el.classList.toggle('runs-back',back);el.style.zIndex=2+(back?items.length-i:i);
+          train.y=y;
+        });
+      }
+    }
+    function moveCommuteTrains(map){placeCommuteTrains(map.querySelector('.commute-stops'),true);}
+
+    // legs: [{ available, trains }], with every train that is on that part of the trip.
     function updateCommuteTrains(map,legs){
-      const strip=map.querySelector('.commute-stops'),labels=map.querySelectorAll('.commute-train-status');
-      const reached=legs.map(({position},leg)=>{
-        const stop=placeCommuteTrain(strip,leg,position,true),label=labels[leg];
-        label.hidden=!stop;
-        if(!stop)return null;
-        const station=stop.querySelector('span').textContent;
-        const state=position.older?(position.status===1?'last reported at':'last reported toward'):['arriving at','at','toward'][position.status];
-        label.textContent=`Live data · ${position.service} train ${state} ${station}`;
-        return stop;
+      const strip=map.querySelector('.commute-stops'),stops=[...strip.querySelectorAll('.commute-stop')];
+      const old=commuteMarkers.get(strip)||new Map(),now=new Map(),words=[];
+      legs.forEach(({trains},leg)=>trains.forEach(position=>{
+        const find=id=>stops.findIndex(stop=>stop.dataset.stops.split(' ').includes(`${leg}:${id}`));
+        const at=find(position.stop),stopped=position.status===1,from=position.from?find(position.from):-1;
+        // Before a transfer the line belongs to the other train, so this one shows once it reaches the station.
+        if(at<0||(stops[at].dataset.leg!==String(leg)&&!stopped))return;
+        const key=`${leg}/${position.id}`,el=old.get(key)?.el||document.createElement('span');
+        if(!el.isConnected){
+          el.className='commute-train';el.setAttribute('aria-hidden','true');el.innerHTML=trainCar(position.route);
+          el.style.setProperty('--train',routeColors[position.route]||'#3e526a');el.style.setProperty('--ink',/^[NQRW]$/.test(position.route)?'#15181d':'#fff');
+          strip.append(el);
+        }
+        el.classList.toggle('is-older',position.older);
+        now.set(key,{el,at,start:from>=0&&from<at?from:at-1,position,y:old.get(key)?.y});
+        words.push(`${position.service} train ${position.older?'last reported ':''}${stopped?'at':'heading to'} ${stops[at].querySelector('span').textContent}`);
+      }));
+      old.forEach(({el},key)=>{if(!now.has(key))el.remove();});
+      commuteMarkers.set(strip,now);
+      placeCommuteTrains(strip,true);
+      const count=map.querySelector('.commute-count'),html=`${now.size?`${now.size} train${now.size===1?'':'s'}`:'No trains'} on your route right now${words.length?`<span class="sr-only">: ${safe(words.join(', '))}</span>`:''}`;
+      count.hidden=!legs.some(leg=>leg.available);
+      if(count.dataset.html!==html){count.dataset.html=html;count.innerHTML=html;}
+    }
+
+    const unconfirmedNote=rows=>!rows.length?'':rows.length>1?'The dotted times aren\u2019t confirmed yet, so those trains may not come.':
+      `The ${rows[0].unit?`${rows[0].value} ${rows[0].unit} train`:'train due now'} isn\u2019t confirmed yet, so it may not come.`;
+
+    // legs: [{ available, rows, why, dates, lately }], worded by next-trains.js. Runs every second, so it only redraws changes.
+    function updateNextTrains(map,legs){
+      let explained=false; // one full explanation per commute; the other legs only need their dates
+      map.querySelectorAll('.commute-next-trains').forEach((section,index)=>{
+        const {available,rows,why,dates}=legs[index],full=!!why&&!explained;
+        if(why)explained=true;
+        const signature=JSON.stringify([available,rows,why,dates,full]);
+        if(section.dataset.signature===signature)return;
+        section.dataset.signature=signature;
+        section.querySelector('ol').innerHTML=rows.map(row=>`<li${row.unconfirmed?' class="is-unconfirmed"':''}>${badge(row.route,'small')}<span class="sr-only">${safe(row.label)} </span><strong>${safe(row.value)}${row.unit?` <span>${safe(row.unit)}</span>`:''}</strong>${row.unconfirmed?'<span class="sr-only">, not confirmed yet</span>':row.percent?`<b>${safe(row.percent)}<span class="sr-only"> right within 2 minutes</span></b>`:''}</li>`).join('');
+        section.classList.toggle('has-percent',!!why);
+        const status=section.querySelector('p[role="status"]');
+        status.textContent=rows.length?'':available?'No trains listed for this trip right now':'Arrival times unavailable';
+        status.hidden=!!rows.length;
+        section.querySelector('.commute-unconfirmed').textContent=unconfirmedNote(rows.filter(row=>row.unconfirmed));
+        const note=section.querySelector('.commute-why');
+        if(note)note.innerHTML=!why?'':full?`<b>${safe(why.percent)} means:</b> ${safe(why.text)} Based on ${safe(dates)}.`:`Based on ${safe(dates)}.`;
       });
-      strip.querySelectorAll('.commute-stop').forEach(stop=>stop.classList.toggle('is-train-stop',reached.includes(stop)));
+      const more=map.querySelector('.commute-accuracy');
+      if(!more)return;
+      const stations=[...map.querySelectorAll('.commute-next-trains')].map(section=>section.dataset.station);
+      const part=(name,{percent,dates})=>`<b>${safe(percent)}</b> ${name} (${safe(dates)})`;
+      const html=legs.map(({lately},index)=>lately?`<li>${badge(lately.route,'small')}<span>Lately, ${safe(lately.away)} away: ${[lately.station&&part('at '+safe(stations[index]),lately.station),lately.line&&part(`on the whole ${safe(lately.route)} line`,lately.line)].filter(Boolean).join(', ')}</span></li>`:'').join('');
+      const list=more.querySelector('ul');
+      if(list.dataset.html!==html){list.dataset.html=html;list.innerHTML=html;}
     }
 
     // Lays the stops out like a snake: left to right, around the bend, then right to left, so nothing scrolls sideways.
@@ -318,7 +392,7 @@
     function enhanceCommuteMap(map, reveal) {
       const resize = new ResizeObserver(entries => entries.forEach(({target})=>{
         layOutStops(target);
-        commuteMarkers.get(target)?.forEach((marker,leg)=>{if(marker)placeCommuteTrain(target,leg,marker.position);});
+        placeCommuteTrains(target);
       }));
       for (const strip of map.querySelectorAll('.commute-stops')) { layOutStops(strip); resize.observe(strip); }
       map.querySelector('.commute-foot a').onclick = event => {
@@ -358,7 +432,7 @@
       document.body.append(notice); setTimeout(() => notice.remove(), 2300);
     }
 
-    return { renderBoard, decorateDetail, showReward, enhanceCommuteMap, updateCommuteTrains,
+    return { renderBoard, decorateDetail, showReward, enhanceCommuteMap, updateCommuteTrains,moveCommuteTrains, updateNextTrains,
       syncDetail(host,row){
         marketContext?.refresh(host?.querySelector('.lr-market-context'));
       } };
