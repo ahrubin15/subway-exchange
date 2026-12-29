@@ -1,13 +1,20 @@
 """Tests. They use made-up data only and never open a real export.  Run:  python -m unittest"""
 import hashlib
+import io
 import json
+import os
 import re
+import tempfile
 import unittest
-from datetime import timedelta
+import urllib.error
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest import mock
 
 import bets as loader
 import madeup
+import report
+import run
 import score
 
 HERE = Path(__file__).parent
@@ -20,13 +27,13 @@ def made_up(count=1, crowd="knows something", seed=1):
     return madeup.make_bets(crowd, count, seed)
 
 
-def as_export(bets, environment="p5_beta"):
+def as_export(bets, environment="p5_beta", exported_at="2030-01-01T00:00:00Z"):
     """Write made-up bets in the export format, to test the loader."""
     def cell(value):
         return value.isoformat() if hasattr(value, "isoformat") else str(value).lower() if isinstance(value, bool) else str(value)
     rows = [",".join(cell({**b, "environment": environment}[c]) for c in COLUMNS.split(",")) for b in bets]
     md5 = hashlib.md5("\n".join(rows).encode()).hexdigest()
-    return "\n".join([f"{loader.START}; rows={len(rows)}; md5={md5}; exported_at=2030-01-01T00:00:00Z; "
+    return "\n".join([f"{loader.START}; rows={len(rows)}; md5={md5}; exported_at={exported_at}; "
                       "cutoff_seconds_before_lock=0; unsettled_bets=0", COLUMNS, *rows, loader.END])
 
 
@@ -152,6 +159,91 @@ class Verdicts(unittest.TestCase):
         for crowd in set(madeup.CROWDS) - set(madeup.EXPECTED):
             self.assertLessEqual(seen[crowd][score.HELPS], 0.05 * runs, crowd)
             self.assertLessEqual(seen[crowd][score.HURTS], 0.15 * runs, crowd)
+
+
+class Command(unittest.TestCase):
+    """The whole command, in a temporary folder."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        self.write("settings.json", json.dumps(SETTINGS))
+        self.write("export.sql", "select 1")
+        for name, value in (("HERE", self.folder), ("DATA", self.folder / "data"), ("RUNS", self.folder / "runs")):
+            patch = mock.patch.object(run, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def write(self, name, text):
+        (self.folder / name).write_text(text, encoding="utf-8")
+        return str(self.folder / name)
+
+    def run_it(self, *args):
+        """Run the command and return the newest results. Each run gets its own second, as in real use."""
+        self.clock = getattr(self, "clock", datetime(2030, 2, 1, tzinfo=timezone.utc)) + timedelta(minutes=1)
+        with mock.patch("sys.argv", ["run.py", *args]), mock.patch("sys.stdout", io.StringIO()), mock.patch.object(run, "datetime", wraps=datetime) as clock:
+            clock.now.side_effect = lambda tz=None: self.clock if tz is None else datetime.now(tz)
+            run.main()
+        self.latest = sorted((self.folder / "runs").iterdir())[-1]
+        return json.loads((self.latest / "results.json").read_text(encoding="utf-8"))
+
+    def test_saves_a_dated_folder_and_reuses_the_saved_data(self):
+        first = self.run_it("--input", self.write("a.csv", as_export(made_up(30))))
+        self.assertEqual({f.name for f in self.latest.iterdir()}, {"report.html", "results.json", "settings.json"})
+        self.assertEqual((first["main"]["verdict"], first["since_last_run"]), (score.NOT_ENOUGH, None))
+        second = self.run_it()
+        self.assertEqual(second["main"], first["main"])
+        self.assertTrue(second["since_last_run"]["same_data"])
+        self.assertEqual(second["since_last_run"]["settings_changed"], [])
+        self.assertEqual((self.latest / "report.html").read_text(encoding="utf-8"), report.build(second))
+
+    def test_says_when_the_rules_changed(self):
+        self.run_it("--input", self.write("a.csv", as_export(made_up(30))))
+        self.write("settings.json", json.dumps({**SETTINGS, "verdict_min_markets": 350}))
+        changed = self.run_it()["since_last_run"]["settings_changed"]
+        self.assertEqual(changed, [{"name": "verdict_min_markets", "before": 250, "after": 350}])
+        self.assertIn("The rules changed since the last run", (self.latest / "report.html").read_text(encoding="utf-8"))
+
+    def test_stops_and_saves_nothing_when_the_data_looks_wrong(self):
+        good = made_up(30)
+        self.run_it("--input", self.write("a.csv", as_export(good)))
+        runs = len(list((self.folder / "runs").iterdir()))
+        late = [{**good[0], "bet_at": good[0]["lock_at"] + timedelta(seconds=1)}, *good[1:]]
+        for text, message in ((as_export(late), "after the market locked"), ("rubbish", "complete"),
+                              (as_export(good, "made_up"), "unknown environment"),
+                              (as_export(good).replace("before_lock=0", "before_lock=30"), "different cutoff"),
+                              (as_export(good[:50], exported_at="2030-01-02T00:00:00Z"), "shouldn't disappear")):
+            with self.assertRaises(SystemExit) as stop:
+                self.run_it("--input", self.write("b.csv", text))
+            self.assertIn(message, str(stop.exception))
+        self.assertEqual(len(list((self.folder / "runs").iterdir())), runs)
+
+    def test_refresh_with_a_token_uses_the_read_only_endpoint_and_never_shows_it(self):
+        self.write(".env", "SUPABASE_PROJECT_REF=abc\nSUPABASE_READ_ONLY_TOKEN=made-up-token\n")
+        reply = io.BytesIO(json.dumps([{"export": as_export(made_up(30))}]).encode())
+        with mock.patch("urllib.request.urlopen", return_value=reply) as ask:
+            self.run_it()
+        self.assertTrue(ask.call_args[0][0].full_url.endswith("/abc/database/query/read-only"))
+        refused = urllib.error.HTTPError("", 401, "", None, None)
+        with mock.patch("urllib.request.urlopen", side_effect=refused), self.assertRaises(SystemExit) as stop:
+            self.run_it()
+        self.assertIn("401", str(stop.exception))
+        saved = "".join(f.read_text(encoding="utf-8") for f in self.folder.rglob("*") if f.is_file() and f.name != ".env")
+        self.assertNotIn("made-up-token", saved + str(stop.exception))
+
+    def test_finds_the_export_claude_just_ran(self):
+        now = datetime.now(timezone.utc)
+        session = self.folder / "projects" / "p"
+        session.mkdir(parents=True)
+        for name, age, count in (("old", 2, 10), ("new", 0, 30)):
+            text = as_export(made_up(count), exported_at=f"{now - timedelta(hours=age):%Y-%m-%dT%H:%M:%SZ}")
+            (session / f"{name}.jsonl").write_text(json.dumps({"result": json.dumps([{"export": text}])}), encoding="utf-8")
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.folder)}):
+            self.assertEqual(self.run_it("--from-claude")["data"]["settled_bets"], len(made_up(30)))
+            (session / "new.jsonl").unlink()
+            with self.assertRaises(SystemExit):
+                self.run_it("--from-claude")
 
 
 if __name__ == "__main__":

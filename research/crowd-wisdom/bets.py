@@ -4,6 +4,7 @@ Run on its own to see what a file contains:  python bets.py data/bets-....csv
 """
 import csv
 import hashlib
+import re
 import sys
 from collections import Counter, defaultdict
 from datetime import datetime
@@ -29,7 +30,7 @@ def parse(raw):
     Accepts the plain text, the CSV the Supabase SQL editor downloads, or a raw tool result where
     line breaks were escaped. The checksum then proves nothing was lost or altered on the way.
     """
-    text = raw.replace("\\\\n", "\n").replace("\\n", "\n").replace("\r\n", "\n")
+    text = re.sub(r"\\+n", "\n", raw).replace("\r\n", "\n")
     start = text.find(START)
     end = text.find("\n" + END, start)
     if start < 0 or end < 0:
@@ -100,15 +101,11 @@ def problems(bets):
     return found
 
 
-def load(path):
-    """Read and check a saved export. Raises BadData with a plain message if anything is wrong."""
-    with open(path, encoding="utf-8-sig") as file:
-        header, bets = parse(file.read())
+def stop_if_wrong(bets):
     found = problems(bets)
     if found:
         more = f"\n  ...and {len(found) - 10} more" if len(found) > 10 else ""
         raise BadData("The data looks wrong:\n  " + "\n  ".join(found[:10]) + more)
-    return header, bets
 
 
 def summary(header, bets):
@@ -136,6 +133,9 @@ def summary(header, bets):
 
 if __name__ == "__main__":
     try:
-        print(summary(*load(sys.argv[1])))
+        with open(sys.argv[1], encoding="utf-8-sig") as file:
+            header, bets = parse(file.read())
+        stop_if_wrong(bets)
+        print(summary(header, bets))
     except BadData as error:
         sys.exit(f"STOPPED: {error}")
