@@ -203,7 +203,7 @@
       goTo(view, order[wrap(order.indexOf(view.route) + 1, order.length)]);
     }
 
-    function renderBoard(host, featuredHost, { rows, now, canTrade, open, openPage = open, featured = true, featuredRows = rows, commute = null }) {
+    function renderBoard(host, featuredHost, { rows, now, canTrade, open, featured = true, featuredRows = rows, commute = null }) {
       if (!host) return;
       host.classList.remove('cards'); host.classList.add('lr-board');
       if (!host.querySelector('#boardMore')) host.innerHTML = '<div class="lr-commute-next" hidden><h2></h2><div class="lr-commute-next-card"></div></div><h2 class="lr-commute-more" hidden></h2><div class="cards lr-market-grid" id="boardMore"></div><div id="boardEmpty" class="empty"><h3>No Trains on This Track</h3><p>Checking for live markets...</p></div>';
@@ -230,7 +230,7 @@
           card = document.createElement('article'); card.className = 'market-card lr-card'; card.dataset.market = row.market_id;
           card.style.setProperty('--route', routeColors[row.route] || '#657181');
           card.innerHTML = `<div class="lr-card-top"><span class="lr-status"><i></i><span></span></span><span class="lr-clock"></span></div><div class="lr-card-title">${badge(row.route,'small')}<div class="lr-title"></div></div><div class="lr-card-meta"></div><div class="lr-card-deadline"><span>Arrive by</span><strong></strong></div>${prices()}`;
-          wireCard(card, row.market_id, openPage);
+          wireCard(card, row.market_id, open);
           card.classList.add('lr-card-enter'); card.addEventListener('animationend', () => card.classList.remove('lr-card-enter'), { once: true });
         }
         const title = card.querySelector('.lr-title');
@@ -344,57 +344,21 @@
       }
     }
 
-    function decorateDetail(host, row, { focusTicket = false, page = false } = {}) {
+    // The ticket popup holds the market, its odds and the Token amounts. Everything else waits behind one link.
+    function decorateDetail(host, row) {
       const modal = host.querySelector('section.modal[aria-label="Market details"]');
       if (!modal) return;
       modal.classList.add('lr-market-detail');
-      const layout = document.createElement('div'); layout.className = 'lr-detail-layout';
-      const market = document.createElement('section'); market.className = 'lr-detail-market';
-      const ticket = document.createElement('section'); ticket.className = 'lr-detail-ticket';
-      ticket.innerHTML = '<h2>Prediction ticket</h2>';
-      for (const child of [...modal.children]) {
-        if (child.classList.contains('modal-head')) continue;
-        if (child.classList.contains('market-line')) market.append(child);
-        else if (child.matches('.stats-booth, .market-rules')) market.append(child);
-        else ticket.append(child);
-      }
-      layout.append(market,ticket); modal.append(layout);
-      const back=modal.querySelector('.modal-close');
-      if(back)back.innerHTML='<span class="lr-desktop-close" aria-hidden="true">×</span><span class="lr-mobile-back" aria-hidden="true">‹ Markets</span>';
-      if (page) {
-        modal.classList.remove('modal');
-        modal.classList.add('lr-market-page-content');
-        modal.removeAttribute('role');
-        modal.removeAttribute('aria-modal');
-        modal.querySelector('.modal-head')?.remove();
-        host.querySelector('.backdrop')?.remove();
-        const question = market.querySelector('.market-line h3');
-        const heading = document.createElement('h1');
-        heading.textContent = question.textContent;
-        question.replaceWith(heading);
-      }
-      const action=ticket.querySelector('#gCta,#reviewPick'),status=ticket.querySelector('#gMsg,#liveQuoteStatus');
-      if(action){
-        const bar=document.createElement('div');bar.className='lr-detail-actionbar';bar.innerHTML='<span class="lr-mobile-ticket-summary" aria-live="off"></span>';
-        if(status)bar.append(status);bar.append(action);ticket.insertBefore(bar,ticket.lastElementChild?.classList.contains('fineprint')?ticket.lastElementChild:null);
-      }
-      ticket.querySelectorAll('[data-side],[data-gside]').forEach(button => button.setAttribute('aria-pressed', String(button.classList.contains('selected'))));
-      const context = marketContext?.mount(market,row);
-      if(context){
-        const notes=document.createElement('section');notes.className='lr-detail-market lr-market-context-area';
-        notes.append(context,...market.querySelectorAll('.stats-booth,.market-rules'));
-        layout.classList.add('has-market-context');
-        layout.append(notes);
-      }
-      if(!page && focusTicket && matchMedia('(max-width: 750px)').matches){
-        requestAnimationFrame(()=>{if(!modal.isConnected)return;ticket.querySelector('.selected[data-side],.selected[data-gside]')?.focus({preventScroll:true});modal.scrollTo({top:ticket.getBoundingClientRect().top-modal.getBoundingClientRect().top+modal.scrollTop-54,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});});
-      }
-    }
-
-    function syncTicketSummary(host, side, stake) {
-      const summary=host?.querySelector('.lr-mobile-ticket-summary');if(!summary)return;
-      const label=side?`${side}${Number.isInteger(stake)&&stake>0?' · '+stake+' Tokens':''}`:'Choose a side';
-      if(summary.textContent!==label)summary.textContent=label;
+      const extras = [...modal.querySelectorAll('.stats-booth,.market-rules')];
+      modal.querySelectorAll('[data-side],[data-gside]').forEach(button => button.setAttribute('aria-pressed', String(button.classList.contains('selected'))));
+      const more = document.createElement('details'); more.className = 'lr-ticket-more';
+      more.innerHTML = '<summary>Line history and alerts</summary>';
+      extras.forEach(extra => extra.remove());
+      more.addEventListener('toggle', () => {
+        if (!more.open || more.querySelector('.lr-market-context')) return;
+        marketContext?.mount(more, row); more.append(...extras);
+      });
+      modal.append(more);
     }
 
     function showReward(message) {
@@ -404,7 +368,7 @@
       document.body.append(notice); setTimeout(() => notice.remove(), 2300);
     }
 
-    return { renderBoard, decorateDetail, showReward, syncTicketSummary, enhanceCommuteMap, focusCommuteStop, updateCommuteTrains,
+    return { renderBoard, decorateDetail, showReward, enhanceCommuteMap, focusCommuteStop, updateCommuteTrains,
       syncDetail(host,row){
         marketContext?.refresh(host?.querySelector('.lr-market-context'));
       } };
