@@ -4,7 +4,7 @@
   "both_sides_rule": "last_pick",
   "exclude_environments": ["test"],
   "exclude_results": ["VOID"],
-  "founder_in_main_result": false,
+  "founder_in_main_result": true,
   "full_crowd_odds_multiplier": 2,
   "crowd_damping_players": 10,
   "crowd_size_groups": [[1, 1], [2, 4], [5, 9], [10, null]],
