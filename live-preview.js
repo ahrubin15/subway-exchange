@@ -905,6 +905,7 @@ window.SubwayLivePreview = {
         tracking.tags=prior?.tags;
         tracking.tick=()=>{
           const now=Date.now();
+          liveUI.moveCommuteTrains(panel);
           liveUI.updateNextTrains(panel,boarding.map(({leg,dir,available,trips})=>({available,...nextTrainApi.describe(nextTrainApi.nextTrains(leg,dir,trips,now),tracking.tags,now)})));
         };
         tracking.tick();

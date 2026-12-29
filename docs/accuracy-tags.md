@@ -6,7 +6,9 @@
 
 Each train a rider takes has one row above the map, with the next three times at the station where they board. The map
 shows an icon for every train on the trip right now, at its station or between two, from the MTA's reported positions. A
-train with no update for 90 seconds is faded. A train for a later leg shows once it reaches the transfer station.
+train that is overdue, or parked with no update for 90 seconds, is faded. A train for a later leg shows once it reaches the
+transfer station. Trips that haven't left their first station are not shown: the lettered feeds list them up to an hour
+early. Between stations, the place is worked out from the MTA's arrival time for the next station.
 
 - **When it comes**: "2 min, 7 min, 15 min", or "Now". The minutes come from the MTA feed the page already downloads, and count down between downloads.
 - **A dotted time and a "not confirmed yet" note** when the MTA hasn't assigned a train to the trip and it is close: under 10 minutes away on lines

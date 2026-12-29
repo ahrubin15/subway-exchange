@@ -255,42 +255,61 @@
 
     const commuteMarkers = new WeakMap();
     // Each train on the commute has its own marker: the first belongs to the first leg, and so on.
-    // Puts every train on the line: over the station it is stopped at, or halfway to the one it is heading for.
+    // How far a moving train is from its last station to the next, from 0 to 1. The MTA gives an arrival time, not a place.
+    function trainProgress({status,seen,due},now=Date.now()){
+      if(!due)return status===0?.8:.5;
+      const done=1-(due-now)/Math.max(due-seen,120000);
+      return Math.max(status===0?.8:.15,Math.min(.85,done));
+    }
+
+    // Puts every train on the line: over the station it is stopped at, or part of the way to the next one.
     function placeCommuteTrains(strip,slide=false) {
       const trains=commuteMarkers.get(strip),stops=[...strip.querySelectorAll('.commute-stop')];
-      if(!trains||!strip.clientWidth)return;
-      const spots=new Map();
+      if(!trains?.size||!strip.clientWidth)return;
+      const spot=stop=>({x:stop.offsetLeft+stop.offsetWidth/2,y:stop.offsetTop+3,side:(stop.classList.contains('runs-back')?-1:1)*stop.offsetWidth*.36});
+      const rows=new Map();
       for(const train of trains.values()){
-        const key=`${train.at}:${train.stopped}`;
-        spots.set(key,[...(spots.get(key)||[]),train]);
+        const {at,start,position}=train;let x,y;
+        if(position.status===1)({x,y}=spot(stops[at]));
+        else{
+          const way=start+trainProgress(position)*(at-start),i=Math.floor(way),part=way-i,to=spot(stops[i+1]),from=i<0?null:spot(stops[i]);
+          if(from?.y===to.y){x=from.x+(to.x-from.x)*part;y=to.y;}
+          else if(from&&part<.5){x=from.x+from.side*part*2;y=from.y;}
+          else{x=to.x-to.side*(from?(1-part)*2:1-part);y=to.y;}
+        }
+        rows.set(y,[...(rows.get(y)||[]),{train,x}]);
       }
-      for(const group of spots.values()){
-        const {at,stopped}=group[0],stop=stops[at],before=stops[at-1],back=stop.classList.contains('runs-back')?-1:1;
-        const center=stop.offsetLeft+stop.offsetWidth/2;
-        const x=stopped?center:before?.offsetTop===stop.offsetTop?(center+before.offsetLeft+before.offsetWidth/2)/2:center-back*stop.offsetWidth*.36;
-        const gap=Math.min(17,stop.offsetWidth*.6/group.length);
-        group.forEach((train,i)=>{
-          const left=x-back*(i-(group.length-1)/2)*gap-11,place=[Math.max(0,Math.min(strip.clientWidth-22,left)),stop.offsetTop+3];
-          const transform=`translate3d(${place[0]}px,${place[1]}px,0)`,{el,place:old}=train;
-          train.place=place;
-          if(el.style.transform===transform)return;
-          const from=old&&getComputedStyle(el).transform;
-          el.getAnimations().forEach(animation=>animation.cancel());
-          el.style.transform=transform;
-          // Slide to a nearby spot. A longer jump, or one across rows, just appears.
-          if(slide&&from&&from!=='none'&&old[1]===place[1]&&!reduceCommuteMotion())el.animate([{transform:from},{transform}],{duration:700,easing:'cubic-bezier(.2,.75,.25,1)'});
+      const gap=Math.min(17,stops[0].offsetWidth*.22);
+      for(const [y,row] of rows){
+        // Trains that would cover each other spread out side by side, in order.
+        const groups=[];
+        for(const item of row.sort((a,b)=>a.x-b.x)){
+          groups.push({items:[item],x:item.x});
+          for(let n=groups.length;n>1&&groups[n-1].x-groups[n-2].x<(groups[n-1].items.length+groups[n-2].items.length)/2*gap;n--){
+            const last=groups.pop(),items=[...groups[n-2].items,...last.items];
+            groups[n-2]={items,x:items.reduce((sum,{x})=>sum+x,0)/items.length};
+          }
+        }
+        for(const {items,x} of groups)items.forEach(({train},i)=>{
+          const left=Math.max(0,Math.min(strip.clientWidth-22,x+(i-(items.length-1)/2)*gap-11)),{el,y:oldY}=train;
+          // Glide along a row. A change of row just appears.
+          el.style.transition=slide&&oldY===y&&!reduceCommuteMotion()?'transform 1s linear':'none';
+          el.style.transform=`translate3d(${left.toFixed(1)}px,${y}px,0)`;
+          train.y=y;
         });
       }
     }
+    function moveCommuteTrains(map){placeCommuteTrains(map.querySelector('.commute-stops'),true);}
 
     // legs: [{ available, trains }], with every train that is on that part of the trip.
     function updateCommuteTrains(map,legs){
       const strip=map.querySelector('.commute-stops'),stops=[...strip.querySelectorAll('.commute-stop')];
       const old=commuteMarkers.get(strip)||new Map(),now=new Map(),words=[];
       legs.forEach(({trains},leg)=>trains.forEach(position=>{
-        const at=stops.findIndex(stop=>stop.dataset.stops.split(' ').includes(`${leg}:${position.stop}`)),stopped=position.status===1;
+        const find=id=>stops.findIndex(stop=>stop.dataset.stops.split(' ').includes(`${leg}:${id}`));
+        const at=find(position.stop),stopped=position.status===1,from=position.from?find(position.from):-1;
         // Before a transfer the line belongs to the other train, so this one shows once it reaches the station.
-        if(at<0||(stops[at].dataset.leg!==String(leg)&&position.status===2))return;
+        if(at<0||(stops[at].dataset.leg!==String(leg)&&!stopped))return;
         const key=`${leg}/${position.id}`,el=old.get(key)?.el||document.createElement('span');
         if(!el.isConnected){
           el.className='commute-train';el.setAttribute('aria-hidden','true');el.textContent=position.route;
@@ -298,7 +317,7 @@
           strip.append(el);
         }
         el.classList.toggle('is-older',position.older);
-        now.set(key,{el,at,stopped,place:old.get(key)?.place});
+        now.set(key,{el,at,start:from>=0&&from<at?from:at-1,position,y:old.get(key)?.y});
         words.push(`${position.service} train ${position.older?'last reported ':''}${stopped?'at':'heading to'} ${stops[at].querySelector('span').textContent}`);
       }));
       old.forEach(({el},key)=>{if(!now.has(key))el.remove();});
@@ -407,7 +426,7 @@
       document.body.append(notice); setTimeout(() => notice.remove(), 2300);
     }
 
-    return { renderBoard, decorateDetail, showReward, enhanceCommuteMap, updateCommuteTrains, updateNextTrains,
+    return { renderBoard, decorateDetail, showReward, enhanceCommuteMap, updateCommuteTrains,moveCommuteTrains, updateNextTrains,
       syncDetail(host,row){
         marketContext?.refresh(host?.querySelector('.lr-market-context'));
       } };

@@ -80,6 +80,23 @@ test('live vehicle markers use reported stops, the correct direction, and a fres
   assert.equal(C.feedPositions(feed,now+151000),null);
 });
 
+test('lettered trains: ones that have not left are skipped, and ones between stations are heading to the next',()=>{
+  // From the MTA's B feed on December 29, 2026 at 1:45 PM.
+  const now=1798569919000,at=seconds=>now/1000+seconds;
+  const entity=(tripId,stopId,sequence,seconds,stops,currentStatus=1)=>[
+    {tripUpdate:{trip:{tripId,routeId:'B'},stopTimeUpdate:stops.map(([id,due])=>({stopId:id,arrival:{time:at(due)},departure:{time:at(due)}}))}},
+    {vehicle:{trip:{tripId,routeId:'B'},stopId,...(sequence?{currentStopSequence:sequence}:{}),currentStatus,timestamp:at(seconds)}}];
+  const feed={header:{timestamp:now/1000},entity:[
+    ...entity('083250','D13S',0,251,[['D13S',251]],undefined),...entity('084400','D13S',0,1121,[['D13S',1121]],2),
+    ...entity('080350','A16S',13,-6,[['A16S',-6],['A17S',60]]),
+    ...entity('077100','A20S',27,-347,[['A21S',60]]),
+    ...entity('081950','D13S',0,-61,[['A15S',60]]),
+  ]};
+  const trains=C.feedPositions(feed,now);
+  assert.deepEqual(trains.map(({stop,status,from,older})=>[stop,status,from,older]),[['A16',1,'',false],['A21',2,'A20',false],['A15',2,'D13',false]]);
+  assert.equal(trains[1].due,now+60000);
+});
+
 test('upsert adds, edits, names, and rejects bad input',()=>{
   const one=C.upsert([],{...work,name:'  '}).list;
   assert.equal(one[0].name,'To Court Sq');
