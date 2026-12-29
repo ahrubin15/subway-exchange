@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 import bets as loader
+import check_summary
 import madeup
 import report
 import run
@@ -198,6 +199,14 @@ class Command(unittest.TestCase):
         self.assertEqual(second["since_last_run"]["settings_changed"], [])
         self.assertEqual((self.latest / "report.html").read_text(encoding="utf-8"), report.build(second))
 
+    def test_same_bets_count_as_the_same_data_when_player_numbers_are_reshuffled(self):
+        bets = made_up(30)
+        self.run_it("--input", self.write("a.csv", as_export(bets)))
+        shuffled = [{**b, "player": 100 - b["player"]} for b in bets]
+        self.assertTrue(self.run_it("--input", self.write("b.csv", as_export(shuffled)))["since_last_run"]["same_data"])
+        more = bets + [{**b, "market": "new-" + b["market"]} for b in bets]
+        self.assertFalse(self.run_it("--input", self.write("c.csv", as_export(more)))["since_last_run"]["same_data"])
+
     def test_says_when_the_rules_changed(self):
         self.run_it("--input", self.write("a.csv", as_export(made_up(30))))
         self.write("settings.json", json.dumps({**SETTINGS, "verdict_min_markets": 350}))
@@ -244,6 +253,16 @@ class Command(unittest.TestCase):
             (session / "new.jsonl").unlink()
             with self.assertRaises(SystemExit):
                 self.run_it("--from-claude")
+
+
+class Summary(unittest.TestCase):
+    def test_only_accepts_the_real_verdict_limits_and_numbers(self):
+        results = {"main": {"verdict": "Not enough data", "improvement": -0.00185, "share": 0.752, "markets": 1234},
+                   "limits": ["It needs 250 markets."], "last_bet": "2030-01-27"}
+        good = "# Not enough data\n\n1,234 markets to January 27. 75% said YES, and it got 0.0019 worse.\n\n- It needs\n  250 markets.\n"
+        self.assertEqual(check_summary.problems(good, results), [])
+        for old, new in (("Not enough data", "Crowd helps"), ("0.0019", "0.0021"), ("1,234", "1,235"), ("It needs", "It only needs")):
+            self.assertEqual(len(check_summary.problems(good.replace(old, new), results)), 1, new)
 
 
 if __name__ == "__main__":

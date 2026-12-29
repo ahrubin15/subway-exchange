@@ -5,6 +5,7 @@ python run.py --input FILE     use this export
 python run.py --from-claude    use the export Claude Code just ran (this is what /crowd-report does)
 """
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -119,7 +120,7 @@ def compare(now, before, name):
     old, new = before["settings"], now["settings"]
     return {
         "previous_run": name,
-        "same_data": now["data"]["checksum"] == before["data"]["checksum"],
+        "same_data": now["data"]["fingerprint"] == before["data"].get("fingerprint"),
         "settings_changed": [{"name": k, "before": old.get(k), "after": new.get(k)}
                              for k in sorted({*old, *new}) if old.get(k) != new.get(k)],
         "figures": [{"name": k, "before": get(before), "after": get(now)} for k, get in figures.items()],
@@ -146,6 +147,12 @@ def limits(main, settings):
     return notes
 
 
+def fingerprint(bets):
+    """The same bets always give the same value, even though every export reshuffles the player numbers."""
+    rows = sorted(repr((b["market"], b["side"], b["stake"], b["bet_at"], b["result"])) for b in bets)
+    return hashlib.md5("\n".join(rows).encode()).hexdigest()
+
+
 def analyse(text, source, settings, now):
     header, bets = load_and_save(text, settings)
     days = sorted(b["bet_at"].astimezone(loader.NEW_YORK).date().isoformat() for b in bets)
@@ -153,7 +160,7 @@ def analyse(text, source, settings, now):
     main = score.analyse(bets, settings, founder)
     results = {
         "created_at": now.isoformat(timespec="seconds"),
-        "data": {"source": source, "exported_at": header["exported_at"], "checksum": header["md5"],
+        "data": {"source": source, "exported_at": header["exported_at"], "fingerprint": fingerprint(bets),
                  "settled_bets": len(bets), "open_bets": int(header["unsettled_bets"]),
                  "players": len({b["player"] for b in bets}), "first_bet": days[0], "last_bet": days[-1]},
         "main": main,
