@@ -903,6 +903,9 @@ window.SubwayLivePreview = {
     let quickTrips=null;
     const allTrips=()=>[...commuteStore.list(),...quickTrips.list()];
     const keeperOf=(store,trip)=>trip?.expires?quickTrips:store;
+    // A clock and the time a quick trip has left, such as "23h" or "40m".
+    const leftWords=c=>{const minutes=Math.max(1,Math.ceil((c.expires-Date.now())/60000));return minutes>=60?Math.floor(minutes/60)+'h':minutes+'m';};
+    const timeLeft=c=>'<span class="commute-left" data-trip="'+safe(c.id)+'" title="Disappears '+safe(dateTime(c.expires))+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>'+leftWords(c)+' left</span></span>';
     function setupCommutes(filters){
       if(!commuteApi)return;
       stopCommuteMotion?.();stopCommuteMotion=null;
@@ -910,7 +913,7 @@ window.SubwayLivePreview = {
       quickTrips=commuteApi.createQuickTrips({storage:localStorageSafe(),userId:authUserId});
       commuteCheckAt=0;commutes=allTrips();selectedCommute='';selectedStop='';commuteSignature='';
       const el=document.createElement('section');el.id='liveCommutes';el.className='shell-section';el.dataset.liveLines='true';
-      el.innerHTML='<div class="section-label"><h2>My Commutes</h2><span class="dashes"></span></div><p class="commute-hint">Save your trip to see markets at stops along the way.</p><div class="chiprow" role="group" aria-label="Saved commutes"></div><div data-commute-map></div>';
+      el.innerHTML='<div class="section-label"><h2>My Commutes</h2><span class="dashes"></span><button type="button" class="chip commute-add" data-commute-key="add" aria-label="Add commute">+ Commute</button><button type="button" class="chip commute-add" data-commute-key="quick" aria-label="Add quick trip">+ Quick trip</button></div><p class="commute-hint">Save your trip to see markets at stops along the way.</p><div class="chiprow" role="group" aria-label="Saved commutes"></div><div data-commute-map></div>';
       el.onclick=handleCommuteClick;
       filters.before(el);renderCommutes();
     }
@@ -946,10 +949,9 @@ window.SubwayLivePreview = {
     }
     function commuteMap(c){
       const first=c.legs[0],last=c.legs[c.legs.length-1],name=s=>safe(commuteApi.stationName(s));
-      return '<div class="commute-map"><div class="commute-map-head"><strong>'+(first.to?name(first.from)+' to '+name(last.to):name(first.from))+'</strong><div class="commute-map-actions">'+
+      return '<div class="commute-map"><div class="commute-map-head"><strong>'+(first.to?name(first.from)+' to '+name(last.to):name(first.from))+(c.expires?' '+timeLeft(c):'')+'</strong><div class="commute-map-actions">'+
         (commuteApi.reverse(c)?'<button type="button" class="tiny-action" data-commute-key="reverse" aria-label="Switch direction" title="Switch direction">\u21c4</button>':'')+'<button type="button" class="tiny-action" data-commute-key="edit">Edit</button></div></div>'+
         '<div class="commute-foot"><a href="#liveCards"></a><button type="button" class="btn secondary small" data-commute-key="all">See all trains</button></div>'+
-        (c.expires?'<p class="commute-until">Quick trip. Disappears '+safe(dateTime(c.expires))+'.</p>':'')+
         '<div class="commute-selection" hidden><span></span><button type="button" class="tiny-action" data-commute-key="clear-stop">All stops</button></div>'+
         '<div class="commute-strip" role="group" aria-label="Stations on this commute">'+c.legs.map((l,i)=>{
           const trip=commuteApi.legRide(l),off=l.routes.filter(r=>!inGame(r));
@@ -964,8 +966,8 @@ window.SubwayLivePreview = {
     function renderCommutes(){
       const el=document.getElementById('liveCommutes');if(!el)return;
       const rows=state.error?[]:visibleRows().filter(r=>r.current!==false&&tradable(r));
-      const items=commutes.map(c=>({c,n:rows.filter(r=>commuteApi.matches(c,r)).length}));
       if(commutes.some(c=>c.expires<=Date.now())){commutes=allTrips();if(selectedCommute&&!activeCommute()){selectedCommute='';selectedStop='';}}
+      const items=commutes.map(c=>({c,n:rows.filter(r=>commuteApi.matches(c,r)).length}));
       main.toggleAttribute('data-commute-open',!!activeCommute());
       const active=activeCommute(),chips=el.querySelector('.chiprow'),map=el.querySelector('[data-commute-map]');
       const signature=JSON.stringify(commutes.map(c=>[c,c.legs.map(l=>routeColors[l.routes[0]])]));
@@ -973,9 +975,10 @@ window.SubwayLivePreview = {
         commuteSignature=signature;
         const focused=chips.contains(document.activeElement)?document.activeElement.dataset.commuteKey:null,scroll=chips.scrollLeft;
         el.querySelector(':scope > .commute-hint').hidden=!!commutes.length;
-        chips.innerHTML=commutes.map(c=>'<button type="button" class="chip commute-chip" data-commute-key="'+safe(c.id)+'"><span class="commute-bullets" aria-hidden="true">'+c.legs.map(l=>classicBullet(l.routes[0],'small')).join('')+'</span><span>'+safe(c.name)+'</span><svg class="commute-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>').join('')+
-          (commutes.filter(c=>!c.expires).length<commuteApi.MAX?'<button type="button" class="chip commute-chip commute-add" data-commute-key="add">+ Add commute</button>':'')+
-          (commutes.filter(c=>c.expires).length<commuteApi.QUICK_MAX?'<button type="button" class="chip commute-chip commute-add" data-commute-key="quick">+ Quick trip</button>':'');
+        chips.innerHTML=commutes.map(c=>'<button type="button" class="chip commute-chip" data-commute-key="'+safe(c.id)+'"><span class="commute-bullets" aria-hidden="true">'+c.legs.map(l=>classicBullet(l.routes[0],'small')).join('')+'</span><span>'+safe(c.name)+'</span>'+(c.expires?timeLeft(c):'')+'<svg class="commute-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>').join('');
+        chips.hidden=!commutes.length;
+        el.querySelector('[data-commute-key="add"]').hidden=commutes.filter(c=>!c.expires).length>=commuteApi.MAX;
+        el.querySelector('[data-commute-key="quick"]').hidden=commutes.filter(c=>c.expires).length>=commuteApi.QUICK_MAX;
         chips.scrollLeft=scroll;
         if(focused)[...chips.children].find(b=>b.dataset.commuteKey===focused)?.focus({preventScroll:true});
       }
@@ -983,10 +986,13 @@ window.SubwayLivePreview = {
         const chip=chips.children[index],on=c.id===selectedCommute;
         if(chip.getAttribute('aria-expanded')!==String(on)){
           chip.classList.toggle('is-on',on);chip.setAttribute('aria-expanded',String(on));
+          // Bring the open one into view sideways, without moving the page.
+          if(on){const left=chip.offsetLeft-chips.offsetLeft,right=left+chip.offsetWidth;if(left<chips.scrollLeft||right>chips.scrollLeft+chips.clientWidth)chips.scrollLeft=Math.max(0,Math.min(left-24,right));}
         }
-        const label=c.name+', '+commuteApi.describe(c)+', '+plural(n,'open market');
+        const label=c.name+', '+commuteApi.describe(c)+', '+plural(n,'open market')+(c.expires?', quick trip, '+leftWords(c)+' left':'');
         if(chip.getAttribute('aria-label')!==label)chip.setAttribute('aria-label',label);
       });
+      el.querySelectorAll('.commute-left').forEach(tag=>{const c=commutes.find(c=>c.id===tag.dataset.trip),words=c&&leftWords(c)+' left',label=tag.lastElementChild;if(c&&label.textContent!==words)label.textContent=words;});
       const tripKey=active?JSON.stringify([active.id,active.legs]):'';
       const mapKey=active?JSON.stringify([tripKey,commuteApi.routesOf(active).map(r=>[routeColors[r],inGame(r)])]):'';
       if(map.dataset.key!==mapKey){

@@ -92,7 +92,6 @@ html:has(.sx-live-redesign) { scrollbar-gutter:stable; }
 .sx-live-redesign #liveCommutes .commute-foot { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:7px 15px; border-bottom:1px solid #ffffff18; color:#b7bdc7; font-size:13px; line-height:1.35; }
 .sx-live-redesign #liveCommutes .commute-foot a { display:flex; align-items:center; min-height:44px; color:#f4d985; font-weight:600; text-underline-offset:3px; }
 .sx-live-redesign #liveCommutes .commute-foot a[data-empty] { color:#b7bdc7; font-weight:500; text-decoration:none; pointer-events:none; }
-.sx-live-redesign #liveCommutes .commute-until { margin:0; padding:9px 15px 0; color:#b7bdc7; font-size:12px; }
 .sx-live-redesign #liveCommutes .commute-map-head { flex-wrap:nowrap; }
 .sx-live-redesign #liveCommutes .commute-map-head strong { flex:1 1 auto!important; }
 .sx-live-redesign #liveCommutes .commute-map-actions { flex-wrap:nowrap; flex:none; }
@@ -377,6 +376,20 @@ html:has(.sx-live-redesign) { scrollbar-gutter:stable; }
 }
 @media(prefers-reduced-motion:reduce) { .sx-live-redesign .lr-card,.sx-live-redesign .lr-spotlight,.sx-live-redesign .lr-card .pricebtn,.sx-live-redesign .lr-status i::before,.sx-live-redesign .lr-card-enter,.sx-live-redesign .lr-market-detail,.sx-live-redesign .lr-reward-toast,.sx-live-redesign .lr-reward-toast .nyc-coin,.sx-live-redesign .weekly-celebrate .nyc-coin,.sx-live-redesign .train-overlay:not(.sx-warm),.sx-live-redesign .train-overlay:not(.sx-warm) .train { animation:none!important; transition:none!important; } .sx-live-redesign .market-card.lr-card:hover { transform:none; } }
 
-/* Every commute and both add buttons stay in view: the row wraps instead of scrolling. */
-.sx-live-redesign #liveCommutes .chiprow { flex-wrap:wrap; overflow:visible; }
-.sx-live-redesign #liveCommutes .commute-chip { max-width:100%; }
+/* Saved commutes and quick trips share one row that scrolls sideways. The add buttons sit beside the title. */
+.sx-live-redesign #liveCommutes .section-label { flex-wrap:wrap; gap:6px; }
+.sx-live-redesign #liveCommutes .section-label .dashes { flex:1 1 0; min-width:0; }
+.sx-live-redesign #liveCommutes .section-label .chip { flex:none; min-height:44px; padding:0 11px; font-size:12.5px; }
+.sx-live-redesign #liveCommutes .chiprow { position:relative; flex-wrap:nowrap; overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:none; }
+.sx-live-redesign #liveCommutes .chiprow[hidden] { display:none; }
+.sx-live-redesign #liveCommutes .commute-chip { flex:none; }
+.sx-live-redesign #liveCommutes .commute-left { display:inline-flex; align-items:center; gap:4px; color:#f0d38a; font-size:12px; font-weight:600; letter-spacing:0; white-space:nowrap; }
+.sx-live-redesign #liveCommutes .commute-left svg { width:14px; height:14px; flex:none; }
+@media(hover:hover) { .sx-live-redesign #liveCommutes .chiprow { scrollbar-width:thin; scrollbar-color:#4a505b transparent; } }
+@media(max-width:374px) {
+  .sx-live-redesign #liveCommutes .section-label { gap:4px; }
+  .sx-live-redesign #liveCommutes .section-label h2 { font-size:15.5px; }
+  .sx-live-redesign #liveCommutes .section-label .dashes { display:none; }
+  .sx-live-redesign #liveCommutes .section-label h2 + .dashes + .chip { margin-left:auto; }
+  .sx-live-redesign #liveCommutes .section-label .chip { padding:0 7px; font-size:12px; }
+}
