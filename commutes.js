@@ -8,6 +8,7 @@
   else root.SubwayCommutes=factory(root.SubwayCommuteStations);
 })(typeof self!=='undefined'?self:this,function(data){
   'use strict';
+  const QUICK_MAX=3,QUICK_MS=24*3600000;
   const MAX=6,MAX_LEGS=4,NAME_MAX=24;
   const BOROUGHS={M:'Manhattan',Bk:'Brooklyn',Q:'Queens',Bx:'Bronx',SI:'Staten Island'};
   // The 5 has two stops called Gun Hill Rd and two called Pelham Pkwy, all in the Bronx, so those use the branch.
@@ -94,6 +95,36 @@
   }
   const connects=(a,b)=>a===b||!!hub.get(a)?.includes(b);
 
+  /* Works out the trains for a trip from the lines a rider ticked: {legs, unused}, or null when those lines don't connect
+     the two stations. The fewest trains win, then the most ticked lines used, then the fewest stops. */
+  function planTrip(chosen,from,to){
+    const allowed=lines.filter(r=>chosen.includes(r));
+    if(!allowed.length||!stationName(from)||!stationName(to)||connects(from,to))return null;
+    const together=l=>[l.route,...alsoFor(l.route,l.from,l.to).filter(r=>allowed.includes(r))];
+    let layer=transfersAt(from).filter(t=>allowed.includes(t.route)).map(t=>({...t,legs:[],stops:0}));
+    for(let depth=1;depth<=MAX_LEGS&&layer.length;depth++){
+      const done=[],next=new Map();
+      for(const at of layer)for(const stop of order[at.route]){
+        const trip=ride(at.route,at.from,stop);if(!trip)continue;
+        const legs=[...at.legs,{route:at.route,from:at.from,to:stop}],stops=at.stops+trip.stops.length-1;
+        if(connects(stop,to)){done.push({legs,stops});continue;}
+        for(const t of transfersAt(stop)){
+          const key=t.route+' '+t.from;
+          if(allowed.includes(t.route)&&!legs.some(l=>l.route===t.route)&&!(next.get(key)?.stops<=stops))next.set(key,{...t,legs,stops});
+        }
+      }
+      if(done.length){
+        const plans=done.map(d=>{const legs=d.legs.map(l=>({routes:together(l),from:l.from,to:l.to})),used=new Set(legs.flatMap(l=>l.routes));return {legs,stops:d.stops,unused:allowed.filter(r=>!used.has(r))};});
+        const best=plans.sort((a,b)=>a.unused.length-b.unused.length||a.stops-b.stops)[0];
+        return {legs:best.legs,unused:best.unused};
+      }
+      layer=[...next.values()];
+    }
+    return null;
+  }
+  // Lines that would complete the trip if one of them were ticked too.
+  const missingLines=(chosen,from,to)=>lines.filter(r=>!chosen.includes(r)&&planTrip([...chosen,r],from,to));
+
   function validLeg(leg){
     if(!leg||typeof leg!=='object'||!Array.isArray(leg.routes)||!leg.routes.length||!leg.routes.every(isLine)||new Set(leg.routes).size!==leg.routes.length)return false;
     if(!leg.to)return leg.routes.length===1&&order[leg.routes[0]].includes(leg.from)&&(leg.dir==='N'||leg.dir==='S');
@@ -125,16 +156,16 @@
     try{storage.setItem(storageKey(userId),JSON.stringify(list));return true;}catch{return false;}
   }
   // Adds or replaces (same id) a commute. Returns {list} or {error}.
-  function upsert(list,commute){
+  function upsert(list,commute,max=MAX){
     const legs=Array.isArray(commute.legs)?commute.legs:[];
     const gap=legs.findIndex(l=>!l.routes?.length||!l.from||!l.to);
     if(!legs.length||gap>=0)return {error:(legs.length>1?'Train '+(gap+1)+': ':'')+'Choose a line, where you get on and where you get off.'};
     const c={id:commute.id,legs:legs.map(cleanLeg)};
     c.name=String(commute.name||'').trim().slice(0,NAME_MAX).trim()||defaultName(c);
     if(!isValid(c))return {error:'Those trains do not connect. Check your stations.'};
-    if(list.some(x=>x.id!==c.id&&same(x,c)))return {error:'You already saved this commute.'};
+    if(list.some(x=>x.id!==c.id&&same(x,c)))return {error:'You already saved this trip.'};
     const exists=list.some(x=>x.id===c.id);
-    if(!exists&&list.length>=MAX)return {error:'You can save up to '+MAX+' commutes. Remove one first.'};
+    if(!exists&&list.length>=max)return {error:'You can save up to '+max+(max===MAX?' commutes':' quick trips')+'. Remove one first.'};
     return {list:exists?list.map(x=>x.id===c.id?c:x):[...list,c]};
   }
   // The trip home: same trains, other way. Null when a line does not run back between those stations.
@@ -165,6 +196,22 @@
     return null;
   }
   const matches=(c,market)=>!!locate(c,market);
+
+  // Trips for today: the same shape as a commute, kept in this browser only and dropped after 24 hours.
+  function createQuickTrips({storage,userId,now=Date.now}){
+    const key='sx_quick_trips_v1_'+userId;
+    const read=()=>{
+      try{const raw=JSON.parse(storage.getItem(key)||'[]');return Array.isArray(raw)?raw.filter(c=>isValid(c)&&c.expires>now()&&c.expires<=now()+QUICK_MS).slice(0,QUICK_MAX):[];}
+      catch{return [];}
+    };
+    const write=list=>{try{storage.setItem(key,JSON.stringify(list));}catch{throw Object.assign(Error('storage'),{reason:'storage'});}};
+    return {
+      list:()=>read().map(c=>({id:c.id,name:c.name,legs:c.legs.map(cleanLeg),expires:c.expires})),
+      // A change to a trip keeps the time it was going to end.
+      put(c){const list=read(),old=list.find(x=>x.id===c.id),trip={id:c.id,name:c.name,legs:c.legs,expires:old?.expires||now()+QUICK_MS};write(old?list.map(x=>x===old?trip:x):[...list,trip]);},
+      remove(id){write(read().filter(c=>c.id!==id));},
+    };
+  }
 
   /* Keeps a player's commutes. call(name,args) runs a backend function and throws an error with .status when it fails.
      The account is the real copy; the browser holds a copy to show before it loads. While the backend functions do not
@@ -210,5 +257,5 @@
       remove:id=>inOrder(()=>change(()=>list.filter(c=>c.id!==id),()=>call('delete_my_commute',{p_commute_id:id})))
     };
   }
-  return {MAX,MAX_LEGS,NAME_MAX,lines,storageKey,stationName,stationsFor,destinationsFor,directionLabel,ride,legRide,feedPositions,positionForLeg,alsoFor,transfersAt,connects,routesOf,isValid,describe,load,save,upsert,reverse,locate,matches,createStore};
+  return {QUICK_MAX,createQuickTrips,MAX,MAX_LEGS,NAME_MAX,lines,storageKey,stationName,stationsFor,destinationsFor,directionLabel,ride,legRide,feedPositions,positionForLeg,alsoFor,transfersAt,connects,planTrip,missingLines,routesOf,isValid,defaultName,describe,load,save,upsert,reverse,locate,matches,createStore};
 });
