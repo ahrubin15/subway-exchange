@@ -53,35 +53,28 @@
       }
     }
     function wireCard(card, id, open) {
-      card.addEventListener('click', event => {
-        const link = event.target.closest('a[href]');
-        if (link && (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) return; // let the browser open a new tab
-        if (link) event.preventDefault();
-        if (!event.target.closest('button:disabled')) open(id, event.target.closest('[data-lr-pick]')?.dataset.lrPick || null);
-      });
-      card.addEventListener('pointermove', event => {
-        if (event.pointerType !== 'mouse') return;
-        const rect = card.getBoundingClientRect(); card.style.setProperty('--pointer-x', `${event.clientX - rect.left}px`); card.style.setProperty('--pointer-y', `${event.clientY - rect.top}px`);
-      });
+      // The whole card opens the market, so its name is plain text. Enter does the same from the keyboard.
+      card.tabIndex = 0; card.setAttribute('role', 'group');
+      card.addEventListener('click', event => { if (!event.target.closest('button:disabled')) open(id, event.target.closest('[data-lr-pick]')?.dataset.lrPick || null); });
+      card.addEventListener('keydown', event => { if (event.key === 'Enter' && event.target === card) { event.preventDefault(); open(id, null); } });
     }
 
-    function marketTitle(button, row) {
+    function marketTitle(title, row) {
       const short = row.station && Number.isFinite(Date.parse(row.outcome_deadline)) ? row.station : row.question;
-      if (button.dataset.question !== row.question || button.dataset.station !== short) {
-        button.dataset.question = row.question; button.dataset.station = short;
-        button.setAttribute('aria-label', row.question);
-        button.innerHTML = `<span class="lr-question-long">${safe(row.question)}</span><span class="lr-question-short" aria-hidden="true">${safe(short)}</span>`;
+      if (title.dataset.question !== row.question || title.dataset.station !== short) {
+        title.dataset.question = row.question; title.dataset.station = short;
+        title.closest('[data-market]').setAttribute('aria-label', 'Open ' + row.question);
+        title.innerHTML = `<span class="lr-question-long">${safe(row.question)}</span><span class="lr-question-short" aria-hidden="true">${safe(short)}</span>`;
       }
     }
 
     function syncHero(panel, row, now, canTrade, open) {
       let hero = panel.firstElementChild;
       if (hero?.dataset.market !== row.market_id) {
-        panel.innerHTML = `<article class="lr-spotlight" data-market="${safe(row.market_id)}" style="--route:${routeColors[row.route] || '#657181'}"><div class="lr-spotlight-copy"><div class="lr-spotlight-status"><span class="lr-status"><i></i><span></span></span><strong data-hero-lock></strong></div><div class="lr-spotlight-title">${badge(row.route)}<div><p data-hero-meta></p><button class="lr-title" type="button"></button></div></div></div><div class="lr-spotlight-trade"><div class="lr-spotlight-quote"><strong data-hero-price></strong><span>YES price</span><span class="lr-deadline" data-hero-deadline></span></div>${prices()}</div></article>`;
+        panel.innerHTML = `<article class="lr-spotlight" data-market="${safe(row.market_id)}" style="--route:${routeColors[row.route] || '#657181'}"><div class="lr-spotlight-copy"><div class="lr-spotlight-status"><span class="lr-status"><i></i><span></span></span><strong data-hero-lock></strong></div><div class="lr-spotlight-title">${badge(row.route)}<div><p data-hero-meta></p><div class="lr-title"></div></div></div></div><div class="lr-spotlight-trade"><div class="lr-spotlight-quote"><strong data-hero-price></strong><span>YES price</span><span class="lr-deadline" data-hero-deadline></span></div>${prices()}</div></article>`;
         hero = panel.firstElementChild; wireCard(hero, row.market_id, open);
       }
       marketTitle(hero.querySelector('.lr-title'), row);
-      hero.querySelector('.lr-title').disabled = !canTrade(row);
       hero.querySelector('[data-hero-lock]').textContent = `Locks in ${lockLabel(row, now)}`;
       hero.querySelector('[data-hero-meta]').textContent = [row.direction, row.type].filter(Boolean).join(' · ');
       hero.querySelector('[data-hero-price]').textContent = fmt(row.quotes.YES.ask_ppm);
@@ -210,7 +203,7 @@
       goTo(view, order[wrap(order.indexOf(view.route) + 1, order.length)]);
     }
 
-    function renderBoard(host, featuredHost, { rows, now, canTrade, open, marketHref, openPage = open, featured = true, featuredRows = rows, commute = null }) {
+    function renderBoard(host, featuredHost, { rows, now, canTrade, open, openPage = open, featured = true, featuredRows = rows, commute = null }) {
       if (!host) return;
       host.classList.remove('cards'); host.classList.add('lr-board');
       if (!host.querySelector('#boardMore')) host.innerHTML = '<div class="lr-commute-next" hidden><h2></h2><div class="lr-commute-next-card"></div></div><h2 class="lr-commute-more" hidden></h2><div class="cards lr-market-grid" id="boardMore"></div><div id="boardEmpty" class="empty"><h3>No Trains on This Track</h3><p>Checking for live markets...</p></div>';
@@ -236,14 +229,12 @@
         if (!card) {
           card = document.createElement('article'); card.className = 'market-card lr-card'; card.dataset.market = row.market_id;
           card.style.setProperty('--route', routeColors[row.route] || '#657181');
-          const title = marketHref ? `<a class="lr-title" href="${safe(marketHref(row.market_id))}"></a>` : '<button type="button" class="lr-title"></button>';
-          card.innerHTML = `<div class="lr-card-top"><span class="lr-status"><i></i><span></span></span><span class="lr-clock"></span></div><div class="lr-card-title">${badge(row.route,'small')}${title}</div><div class="lr-card-meta"></div><div class="lr-card-deadline"><span>Arrive by</span><strong></strong></div>${prices()}`;
+          card.innerHTML = `<div class="lr-card-top"><span class="lr-status"><i></i><span></span></span><span class="lr-clock"></span></div><div class="lr-card-title">${badge(row.route,'small')}<div class="lr-title"></div></div><div class="lr-card-meta"></div><div class="lr-card-deadline"><span>Arrive by</span><strong></strong></div>${prices()}`;
           wireCard(card, row.market_id, openPage);
           card.classList.add('lr-card-enter'); card.addEventListener('animationend', () => card.classList.remove('lr-card-enter'), { once: true });
         }
         const title = card.querySelector('.lr-title');
         marketTitle(title,row);
-        if (!marketHref) title.disabled = !canTrade(row);
         card.querySelector('.lr-card-meta').textContent = [row.direction, row.type].filter(Boolean).join(' · ');
         const deadline=card.querySelector('.lr-card-deadline');deadline.hidden=!Number.isFinite(Date.parse(row.outcome_deadline));deadline.querySelector('strong').textContent=deadline.hidden?'':time(row.outcome_deadline)+' ET';
         card.querySelector('.lr-clock').textContent = `${secondsLeft(row, now) ? 'Locks in ' : ''}${lockLabel(row, now)}`;

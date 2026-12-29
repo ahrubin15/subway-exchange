@@ -1204,7 +1204,7 @@ window.SubwayLivePreview = {
         const now=Date.now()+state.offset,display=state.error?availableMarketRows().filter(matches):[...fresh.values()],canTrade=r=>!state.error&&steady(r,now);
         const station=commute&&selectedStop?commuteApi.stationName(selectedStop.split(':')[1]):'';
         const commuteLabels=commute?{next:station?'Next at '+station:'Next on your commute',more:station?'Also at this station':'Also on your commute',all:station?'Markets at '+station:'Markets on your commute'}:null;
-        liveUI.renderBoard(host,document.getElementById('boardFeatured'),{rows:display,featuredRows:(state.error?availableMarketRows():visibleRows()).filter(inFilters),now,canTrade,commute:commuteLabels,marketHref,openPage:openMarketPage,open:(id,side)=>{const current=visibleRows().find(r=>r.market_id===id);if(current&&canTrade(current))openPurchase(current,side);}});
+        liveUI.renderBoard(host,document.getElementById('boardFeatured'),{rows:display,featuredRows:(state.error?availableMarketRows():visibleRows()).filter(inFilters),now,canTrade,commute:commuteLabels,openPage:openMarketPage,open:(id,side)=>{const current=visibleRows().find(r=>r.market_id===id);if(current&&canTrade(current))openPurchase(current,side);}});
         if(!display.length){const box=host.querySelector('#boardEmpty');if(stationSearch?.active()&&state.updated&&!state.error)searchEmptyBoard(box,selectedRoute,()=>{stationSearch.reset();selectCommute('');});else renderEmptyBoard(box);}
         const active=display.filter(canTrade).length;
         document.getElementById('liveStatus').textContent=state.error||(!state.updated?'Loading live markets...':active?active+' live markets'+(display.length>active?' · '+(display.length-active)+' updating odds':''):'Checking for fresh quotes...');updateClassic();return;
@@ -1554,6 +1554,7 @@ window.SubwayLivePreview = {
         brand.onclick=home;brand.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();home();}};
       }
       if(passAPI){const pass=document.createElement('section');pass.id='guestPass';pass.className='lr-pass';pass.hidden=true;main.querySelector('.ticker').before(pass);renderGuestPass();void checkGuestPass();}
+      // The guest pass takes the featured row's place, so visitors never see both.
       if(liveUI){const featured=document.createElement('section');featured.id='boardFeatured';featured.className='lr-featured';featured.hidden=true;document.getElementById('guestFilters').before(featured);}
       if(marketPageId)setupMarketPage();
       const search=document.getElementById('guestMarketSearch');
@@ -1593,7 +1594,7 @@ window.SubwayLivePreview = {
       const shown=inFilters.filter(r=>matchesSearch(r,guest.search));
       if(liveUI){
         const canTrade=r=>!guest.error&&steady(r,Date.now());
-        liveUI.renderBoard(host,document.getElementById('boardFeatured'),{rows:shown,featuredRows:inFilters,now:Date.now(),canTrade,marketHref,openPage:openMarketPage,open:(id,side)=>{const r=guestRows().find(x=>x.market_id===id);if(r&&canTrade(r))guestOpen(r,side);}});
+        liveUI.renderBoard(host,document.getElementById('boardFeatured'),{rows:shown,featured:!passAPI||(guestPass.checked&&!guestPass.available),featuredRows:inFilters,now:Date.now(),canTrade,openPage:openMarketPage,open:(id,side)=>{const r=guestRows().find(x=>x.market_id===id);if(r&&canTrade(r))guestOpen(r,side);}});
         if(!shown.length){
           const box=host.querySelector('#boardEmpty');
           if(stationSearch?.active()&&guest.loaded&&!guest.error)searchEmptyBoard(box,guest.route,()=>{stationSearch.reset();guest.route='ALL';guest.type='All Types';guestRender();});

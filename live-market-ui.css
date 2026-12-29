@@ -173,7 +173,7 @@ html:has(.sx-live-redesign) { scrollbar-gutter:stable; }
 .sx-live-redesign .lr-carousel-dots button::before { content:''; box-sizing:border-box; width:9px; height:9px; border-radius:50%; border:1.5px solid #8b94a1; transition:background .2s var(--lr-ease),border-color .2s var(--lr-ease); }
 .sx-live-redesign .lr-carousel-dots button:hover::before { border-color:#f1f2f3; }
 .sx-live-redesign .lr-carousel-dots button[aria-current]::before { background:#f2ca61; border-color:#f2ca61; }
-.sx-live-redesign .lr-spotlight { position:relative; isolation:isolate; overflow:hidden; display:grid; grid-template-columns:minmax(0,1.3fr) minmax(280px,1fr); align-items:center; gap:28px; padding:25px 27px; border:1px solid color-mix(in srgb,var(--route) 34%,#30343c); border-radius:16px; background:radial-gradient(ellipse at 5% 4%,color-mix(in srgb,var(--route) 24%,transparent),transparent 72%),linear-gradient(115deg,#21262c,#171a20 80%); cursor:pointer; transition:border-color .25s var(--lr-ease); }
+.sx-live-redesign .lr-spotlight { position:relative; isolation:isolate; overflow:hidden; display:grid; grid-template-columns:minmax(0,1.3fr) minmax(280px,1fr); align-items:center; gap:28px; padding:25px 27px; border:1px solid color-mix(in srgb,var(--route) 34%,#30343c); border-radius:16px; background:#1f2329; cursor:pointer; transition:border-color .25s var(--lr-ease); }
 .sx-live-redesign .lr-spotlight:hover { border-color:color-mix(in srgb,var(--route) 60%,#414650); }
 .sx-live-redesign .lr-spotlight-copy,.sx-live-redesign .lr-spotlight-trade { min-width:0; }
 .sx-live-redesign .lr-spotlight-status { display:flex; align-items:center; gap:12px; margin-bottom:15px; }
@@ -192,10 +192,8 @@ html:has(.sx-live-redesign) { scrollbar-gutter:stable; }
 .sx-live-redesign .lr-spotlight-title { display:flex; align-items:center; gap:13px; }
 .sx-live-redesign .lr-spotlight-title .roundel { width:46px; height:46px; font-size:30px; flex:none; }
 .sx-live-redesign .lr-spotlight-title p { margin:0 0 5px; color:#b6bec7; font-size:12px; }
-.sx-live-redesign .lr-title { display:block; min-width:0; border:0; padding:0; background:none; color:var(--ink); font:650 15px/1.35 var(--font); text-align:left; cursor:pointer; }
-.sx-live-redesign a.lr-title { text-decoration:none; }
-.sx-live-redesign a.lr-title:hover { text-decoration:underline; text-decoration-color:#c3c7ce80; text-underline-offset:3px; }
-.sx-live-redesign .lr-title:disabled { opacity:1; cursor:default; }
+.sx-live-redesign .lr-title { display:block; min-width:0; border:0; padding:0; background:none; color:var(--ink); font:650 15px/1.35 var(--font); text-align:left; }
+.sx-live-redesign :is(.lr-card,.lr-spotlight):focus-visible { outline:2px solid #ffcb23; outline-offset:-3px; }
 .sx-live-redesign .lr-question-short,.sx-live-redesign .lr-card-deadline,.sx-live-redesign .lr-mobile-back,.sx-live-redesign .lr-mobile-ticket-summary { display:none; }
 .sx-live-redesign .lr-spotlight-title .lr-title { font-size:clamp(22px,2.2vw,30px); line-height:1.17; letter-spacing:-.6px; }
 .sx-live-redesign .lr-spotlight-quote { display:flex; align-items:baseline; gap:8px; margin:18px 0 13px; color:#aeb6c1; font-size:13px; }
@@ -206,9 +204,8 @@ html:has(.sx-live-redesign) { scrollbar-gutter:stable; }
 .sx-live-redesign .lr-legend-yes { color:var(--lr-yes); }.sx-live-redesign .lr-legend-no { color:var(--lr-no); }
 .sx-live-redesign .lr-board { display:block; }
 .sx-live-redesign .lr-market-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
-.sx-live-redesign .market-card.lr-card { display:flex; flex-direction:column; min-width:0; position:relative; isolation:isolate; overflow:hidden; padding:15px; border-radius:13px; border:1px solid #353941!important; background:radial-gradient(ellipse at 3% 0%,color-mix(in srgb,var(--route) 12%,transparent),transparent 72%),linear-gradient(145deg,#23272e,#1a1d22 75%)!important; cursor:pointer; transition:transform .32s var(--lr-ease),border-color .25s var(--lr-ease),box-shadow .32s var(--lr-ease); }
-.sx-live-redesign .lr-card::before,.sx-live-redesign .lr-spotlight::before { content:''; position:absolute; inset:0; z-index:-1; pointer-events:none; opacity:0; background:radial-gradient(230px circle at var(--pointer-x,40%) var(--pointer-y,50%),color-mix(in srgb,var(--route) 23%,transparent),transparent 75%); transition:opacity .38s var(--lr-ease); }
-@media(hover:hover) { .sx-live-redesign .market-card.lr-card:hover { transform:translateY(-3px); border-color:color-mix(in srgb,var(--route) 60%,#444954)!important; box-shadow:0 10px 24px #0004; } .sx-live-redesign .lr-card:hover::before,.sx-live-redesign .lr-spotlight:hover::before { opacity:1; } }
+.sx-live-redesign .market-card.lr-card { display:flex; flex-direction:column; min-width:0; position:relative; isolation:isolate; overflow:hidden; padding:15px; border-radius:13px; border:1px solid #353941!important; background:#1f2329!important; cursor:pointer; transition:transform .32s var(--lr-ease),border-color .25s var(--lr-ease),box-shadow .32s var(--lr-ease); }
+@media(hover:hover) { .sx-live-redesign .market-card.lr-card:hover { transform:translateY(-3px); border-color:color-mix(in srgb,var(--route) 60%,#444954)!important; box-shadow:0 10px 24px #0004; } }
 .sx-live-redesign .lr-card:focus-within { border-color:color-mix(in srgb,var(--route) 55%,#414650)!important; }
 .sx-live-redesign .lr-card-top { display:flex; align-items:center; justify-content:space-between; gap:7px; margin-bottom:11px; }
 .sx-live-redesign .lr-clock { color:#aeb5bf; font-variant-numeric:tabular-nums; font-size:11px; white-space:nowrap; }
@@ -286,6 +283,9 @@ html:has(.sx-live-redesign) { scrollbar-gutter:stable; }
 .sx-live-redesign .lr-detail-ticket .side-select:not(.selected).no { color:#dba1a5; background:#30262b; border-color:#593b40; }
 .sx-live-redesign .lr-detail-ticket .side-select:not(.selected):not(.no):hover { color:#a4f2c9; background:#214532; }
 .sx-live-redesign .lr-detail-ticket .side-select:not(.selected).no:hover { color:#ffb0b1; background:#482c32; }
+@media(min-width:600px) {
+  .sx-live-redesign #main:has(> :is(#liveLogin,#liveWaitlist)) > * { max-width:400px; margin-inline:0; }
+}
 .sx-live-redesign .lr-back-markets { margin:0 0 14px; padding:5px 0; border:0; background:none; color:#bfc6d0; font:600 14px var(--font); }
 .sx-live-redesign .lr-detail-ticket .stake.selected { background:#403727; border-color:#8a713d; color:#f2ca61; }
 .sx-live-redesign .lr-detail-market .stats-booth { background:#25282e; border:1px solid #3c414a; border-radius:10px; }
@@ -400,4 +400,4 @@ html:has(.sx-live-redesign) { scrollbar-gutter:stable; }
   .sx-live-redesign #liveCommutes :is(.commute-reveal,.commute-leg,.commute-selection,.commute-chip,.commute-scroll-controls button,.commute-stop,.commute-stop i),.sx-live-redesign #liveCommutes .commute-track::before,.sx-live-redesign #liveCommutes .commute-track::after { animation:none!important; transition:none!important; scale:none!important; }
   .sx-live-redesign #liveCommutes .commute-stop.is-train-stop i::after { animation:none; }
 }
-@media(prefers-reduced-motion:reduce) { .sx-live-redesign .lr-card,.sx-live-redesign .lr-card::before,.sx-live-redesign .lr-spotlight,.sx-live-redesign .lr-spotlight::before,.sx-live-redesign .lr-card .pricebtn,.sx-live-redesign .lr-status i::before,.sx-live-redesign .lr-card-enter,.sx-live-redesign .lr-market-detail,.sx-live-redesign .lr-reward-toast,.sx-live-redesign .lr-reward-toast .nyc-coin,.sx-live-redesign .weekly-celebrate .nyc-coin,.sx-live-redesign .train-overlay:not(.sx-warm),.sx-live-redesign .train-overlay:not(.sx-warm) .train { animation:none!important; transition:none!important; } .sx-live-redesign .market-card.lr-card:hover { transform:none; } }
+@media(prefers-reduced-motion:reduce) { .sx-live-redesign .lr-card,.sx-live-redesign .lr-spotlight,.sx-live-redesign .lr-card .pricebtn,.sx-live-redesign .lr-status i::before,.sx-live-redesign .lr-card-enter,.sx-live-redesign .lr-market-detail,.sx-live-redesign .lr-reward-toast,.sx-live-redesign .lr-reward-toast .nyc-coin,.sx-live-redesign .weekly-celebrate .nyc-coin,.sx-live-redesign .train-overlay:not(.sx-warm),.sx-live-redesign .train-overlay:not(.sx-warm) .train { animation:none!important; transition:none!important; } .sx-live-redesign .market-card.lr-card:hover { transform:none; } }

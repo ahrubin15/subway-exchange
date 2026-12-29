@@ -379,7 +379,7 @@ body.sx-live-redesign {
 .sx-live-redesign .section-label .dashes { background: var(--line); }
 .sx-live-redesign .shell-section { background: transparent; }
 .sx-live-redesign .cards { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
-.sx-live-redesign .market-card { border-radius: 12px; border: 1px solid #353941 !important; background: linear-gradient(145deg,#23272e,#1a1d22 75%) !important; color: var(--ink); box-shadow: none; transition: transform .25s ease,border-color .25s ease,box-shadow .25s ease; }
+.sx-live-redesign .market-card { border-radius: 12px; border: 1px solid #353941 !important; background: #1f2329 !important; color: var(--ink); box-shadow: none; transition: transform .25s ease,border-color .25s ease,box-shadow .25s ease; }
 .sx-live-redesign .market-card:hover, .sx-live-redesign .market-card:focus-within { border-color: #626b78 !important; box-shadow: 0 8px 25px #0003; }
 @media(hover:hover) { .sx-live-redesign .market-card:hover { transform: translateY(-3px); } }
 .sx-live-redesign .card-flex { display: flex; flex-direction: column; align-items: stretch !important; gap: 12px !important; min-height: 145px; padding: 14px !important; }
