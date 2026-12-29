@@ -1,0 +1,18 @@
+{
+  "cutoff_seconds_before_lock": 0,
+  "max_estimate_age_seconds": 90,
+  "both_sides_rule": "last_pick",
+  "exclude_environments": ["test"],
+  "exclude_results": ["VOID"],
+  "founder_in_main_result": false,
+  "full_crowd_odds_multiplier": 2,
+  "crowd_damping_players": 10,
+  "crowd_size_groups": [[1, 1], [2, 4], [5, 9], [10, null]],
+  "verdict_min_players_per_market": 5,
+  "verdict_min_markets": 250,
+  "verdict_min_days": 20,
+  "smallest_brier_difference_that_matters": 0.0025,
+  "range_percent": 95,
+  "resamples": 10000,
+  "random_seed": 20261229
+}
