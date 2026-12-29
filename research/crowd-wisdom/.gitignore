@@ -1,0 +1,8 @@
+# This repo is public. Everything in this folder is ignored unless it is listed here,
+# so exports, reports, results, keys and local config can't be committed by accident.
+*
+!.gitignore
+!README.md
+!settings.json
+!export.sql
+!*.py
