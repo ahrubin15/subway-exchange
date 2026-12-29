@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { serviceFor, summarizeMonths, alertsForService } = require('../market-context.js');
+const { serviceFor, scoreLine, readScores, pickScore, summarizeMonths, alertsForService } = require('../market-context.js');
 
 test('joins peak and off-peak history by reported riders within each month and line', () => {
   const record = (month, period, riders, wait, ride, within) => ({ month, period, line:'6', num_passengers:riders, additional_platform_time:wait, additional_train_time:ride, customer_journey_time:within });
@@ -21,6 +21,20 @@ test('looks up grouped historical lines and matches service-specific alerts', ()
   assert.deepEqual(serviceFor({route:'S',stop:'901N'}),{ line:'S 42nd',alerts:['S','GS'] });
   assert.deepEqual(serviceFor({route:'S',stop:'H04S'}),{ line:'S Rock',alerts:['S','H'] });
   assert.deepEqual(serviceFor({route:'S'}),{ line:'',alerts:['S'] });
+});
+
+test('reads our monthly line scores and matches them to the month shown', () => {
+  const december = { pct_within_2_min:85.4,first_day:'2026-12-02',last_day:'2026-12-26' }, january = { pct_within_2_min:88,first_day:'2027-01-01',last_day:'2027-01-17' };
+  const scores = readScores([december,january,{ ...january,pct_within_2_min:'88' },{ ...january,pct_within_2_min:101 },{ ...january,first_day:null },null]);
+  assert.deepEqual(scores.map(score => [score.month,score.percent,score.last]),[['2027-01-01',88,'2027-01-17'],['2026-12-01',85,'2026-12-26']]);
+  assert.equal(pickScore(scores,'2026-12-01').percent,85);
+  assert.equal(pickScore(scores,'2026-11-01').month,'2027-01-01');
+  assert.equal(pickScore([],'2026-12-01'),null);
+  for (const answer of [undefined,null,{},'no']) assert.deepEqual(readScores(answer),[]);
+});
+
+test('scores express trains with their line, and leaves the shuttles out', () => {
+  assert.deepEqual(['4','6X','7x','FX','J','S','SI','GS','H',undefined].map(route => scoreLine({ route })),['4','6','7','F','J','','','','','']);
 });
 
 test('shows current route alerts, prioritizes recent updates, and rejects a stale feed', () => {

@@ -113,6 +113,59 @@ html:has(.sx-live-redesign) { scrollbar-gutter:stable; }
 .sx-live-redesign #liveCommutes .commute-train-status { display:flex; flex-wrap:wrap; align-items:center; gap:3px 12px; padding:0 15px; min-height:24px; color:#bbc5cd; font-size:12px; }
 .sx-live-redesign #liveCommutes .commute-train-status button { padding:0 4px; min-height:32px; border:0; background:none; color:#f2d88e; font:inherit; cursor:pointer; text-decoration:underline; text-underline-offset:3px; }
 .sx-live-redesign #liveCommutes .commute-stop.is-train-stop i::after { content:""; position:absolute; inset:-5px; border:1px solid #f0e6ce; border-radius:50%; box-shadow:0 0 12px 3px var(--train); opacity:.7; animation:lr-commute-signal 2.2s ease-in-out infinite; }
+/* Next trains sit beside the map. The first one is the big one. */
+.sx-live-redesign #liveCommutes .commute-leg.has-board { display:grid; grid-template-columns:304px minmax(0,1fr); grid-template-rows:auto 1fr; column-gap:18px; padding:10px 0 12px; }
+.sx-live-redesign #liveCommutes .has-board > * { min-width:0; }
+.sx-live-redesign #liveCommutes .has-board .commute-leg-head { flex-wrap:nowrap; min-height:44px; padding-right:0; }
+.sx-live-redesign #liveCommutes .has-board .commute-leg-head > span { min-width:0; margin-left:5px; color:#f2f3f5; font-size:15px; font-weight:650; line-height:1.3; }
+.sx-live-redesign #liveCommutes .has-board .commute-leg-head .roundel { margin-left:0; }
+.sx-live-redesign #liveCommutes .has-board .commute-leg-head em { font-size:12px; font-weight:600; }
+.sx-live-redesign #liveCommutes .has-board .commute-leg-head small { display:block; color:#bbc5cd; font-size:12px; font-weight:500; line-height:1.35; }
+.sx-live-redesign #liveCommutes .has-board .commute-train-status { justify-content:flex-end; min-height:44px; }
+.sx-live-redesign #liveCommutes .has-board .commute-train-status button { min-height:44px; }
+.sx-live-redesign #liveCommutes .has-board .commute-track { grid-column:2; margin-top:4px; }
+.sx-live-redesign #liveCommutes .commute-next-trains { grid-column:1; padding:6px 0 0 15px; color:#bbc5cd; font-size:12px; line-height:1.45; }
+.sx-live-redesign #liveCommutes .commute-columns { display:flex; justify-content:space-between; gap:10px; margin-bottom:5px; }
+.sx-live-redesign #liveCommutes .commute-next-trains:not(.has-percent) .commute-columns { visibility:hidden; }
+.sx-live-redesign #liveCommutes .commute-next-trains ol { min-height:142px; margin:0; padding:0; list-style:none; } /* always room for three trains, so the map stays put */
+.sx-live-redesign #liveCommutes .commute-next-trains ol:empty { display:none; }
+.sx-live-redesign #liveCommutes .commute-next-trains p[role="status"] { min-height:142px; border:0; }
+.sx-live-redesign #liveCommutes .commute-next-trains li { display:flex; align-items:center; gap:10px; min-height:38px; border-top:1px solid #ffffff18; }
+.sx-live-redesign #liveCommutes .commute-next-trains li .roundel { display:none; }
+.sx-live-redesign #liveCommutes .has-lines .commute-next-trains li .roundel { display:inline-flex; flex:none; width:24px; height:24px; margin:0; font-size:12px; border-width:1px; }
+.sx-live-redesign #liveCommutes .commute-next-trains li div { display:flex; flex:1; flex-direction:row-reverse; justify-content:flex-end; align-items:baseline; gap:10px; min-width:0; }
+.sx-live-redesign #liveCommutes .commute-next-trains li small { font-size:12px; }
+.sx-live-redesign #liveCommutes .commute-next-trains li strong { min-width:58px; color:#e6e9ed; font-size:16px; font-weight:650; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.sx-live-redesign #liveCommutes .commute-next-trains li strong span { font-size:.75em; font-weight:600; }
+.sx-live-redesign #liveCommutes .commute-next-trains li > b { color:#f2f3f5; font-size:15px; font-weight:650; font-variant-numeric:tabular-nums; }
+.sx-live-redesign #liveCommutes .commute-next-trains li em { padding:2px 8px; border:1px solid #89713f; border-radius:6px; background:#dcb55920; color:#f5d783; font-style:normal; font-weight:600; white-space:nowrap; }
+.sx-live-redesign #liveCommutes .commute-next-trains li:first-child { min-height:66px; }
+.sx-live-redesign #liveCommutes .commute-next-trains li:first-child div { display:block; }
+.sx-live-redesign #liveCommutes .commute-next-trains li:first-child small { display:block; color:#e0e3e8; font-size:13px; font-weight:600; line-height:1.2; }
+.sx-live-redesign #liveCommutes .commute-next-trains li:first-child strong { display:block; color:#fff; font-size:32px; line-height:1.1; letter-spacing:-.8px; }
+.sx-live-redesign #liveCommutes .commute-next-trains li:first-child strong span { font-size:.55em; letter-spacing:0; }
+.sx-live-redesign #liveCommutes .commute-next-trains li:first-child > b { color:#fff; font-size:22px; }
+.sx-live-redesign #liveCommutes .commute-next-trains p { margin:0; padding-top:7px; border-top:1px solid #ffffff18; }
+.sx-live-redesign #liveCommutes .commute-next-trains p b { color:#f2f3f5; }
+.sx-live-redesign #liveCommutes .commute-next-trains .commute-unconfirmed { min-height:21px; padding-top:3px; border:0; color:#f5d783; }
+.sx-live-redesign #liveCommutes .commute-next-trains .commute-why:empty { border-color:transparent; }
+.sx-live-redesign #liveCommutes .commute-leg:first-child .commute-why { min-height:60px; } /* room for the explanation, so nothing moves when it arrives */
+.sx-live-redesign #liveCommutes .commute-leg + .commute-leg .commute-why { min-height:25px; }
+.sx-live-redesign #liveCommutes .commute-accuracy { padding:0 15px; border-top:1px solid #ffffff18; color:#bbc5cd; font-size:12px; line-height:1.5; }
+.sx-live-redesign #liveCommutes .commute-accuracy summary { display:flex; align-items:center; width:max-content; min-height:44px; color:#f2d88e; cursor:pointer; text-decoration:underline; text-underline-offset:3px; }
+.sx-live-redesign #liveCommutes .commute-accuracy p { max-width:68ch; margin:0 0 8px; }
+.sx-live-redesign #liveCommutes .commute-accuracy ul { margin:0 0 10px; padding:0; list-style:none; }
+.sx-live-redesign #liveCommutes .commute-accuracy li { display:flex; align-items:center; gap:8px; min-height:34px; }
+.sx-live-redesign #liveCommutes .commute-accuracy li .roundel { flex:none; width:22px; height:22px; margin:0; font-size:12px; border-width:1px; }
+.sx-live-redesign #liveCommutes .commute-accuracy b { color:#f2f3f5; }
+@media(max-width:950px) {
+  .sx-live-redesign #liveCommutes .commute-leg.has-board { display:flex; flex-direction:column; }
+  .sx-live-redesign #liveCommutes .has-board .commute-leg-head { padding-right:15px; }
+  .sx-live-redesign #liveCommutes .commute-next-trains { padding-right:15px; }
+  .sx-live-redesign #liveCommutes .has-board .commute-track { margin-top:4px; }
+  .sx-live-redesign #liveCommutes .has-board .commute-train-status { order:1; flex-wrap:nowrap; justify-content:space-between; }
+  .sx-live-redesign #liveCommutes .has-board .commute-train-status button { flex:none; }
+}
 @keyframes lr-commute-signal { 0%,100% { opacity:.38; scale:1; } 50% { opacity:.82; scale:1.5; } }
 .sx-live-redesign #liveCommutes .commute-stop.is-train-stop span { color:#f1f2f5; }
 .sx-live-redesign #liveCommutes .commute-selection { display:flex; align-items:center; flex-wrap:wrap; gap:5px 12px; padding:6px 15px; color:#e8d29c; background:#e9bc4c12; font-size:12px; }
@@ -126,7 +179,7 @@ html:has(.sx-live-redesign) { scrollbar-gutter:stable; }
 .sx-live-redesign .lr-commute-next-card { max-width:620px; }
 .sx-live-redesign .lr-commute-next-card .market-card.lr-card { border-color:color-mix(in srgb,var(--route) 32%,#555966); }
 @media(min-width:751px) {
-  .sx-live-redesign #liveCommutes .commute-stops { grid-template-columns:repeat(auto-fit,minmax(91px,1fr)); }
+  .sx-live-redesign #liveCommutes .commute-stops { grid-template-columns:repeat(var(--columns,auto-fit),minmax(91px,1fr)); }
   .sx-live-redesign .lr-commute-next-card .market-card.lr-card { display:grid; grid-template-columns:minmax(0,1fr) minmax(150px,.7fr); column-gap:20px; min-height:0; }
   .sx-live-redesign .lr-commute-next-card .lr-card .card-side-buttons { grid-column:2; grid-row:1/span 3; align-self:center; margin:0; }
 }
@@ -245,6 +298,10 @@ html:has(.sx-live-redesign) { scrollbar-gutter:stable; }
 .sx-live-redesign .lr-context-stats dt { font-size:11px; color:#c3c9d3; line-height:1.28; }
 .sx-live-redesign .lr-context-stats dd { color:#f0f2f6; font-size:clamp(16px,2.2vw,20px); font-weight:650; margin:0; font-variant-numeric:tabular-nums; }
 .sx-live-redesign .lr-market-context summary { cursor:pointer; min-height:32px; padding-block:7px; color:#dce2ea; font-weight:600; }
+.sx-live-redesign .lr-context-score { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-top:12px; padding-top:12px; border-top:1px solid #343a44; }
+.sx-live-redesign .lr-context-score h3 { margin:0 0 3px; color:#f1f2f4; font-size:13px; font-weight:650; }
+.sx-live-redesign .lr-context-score p { margin:0; color:#c3c9d3; font-size:12px; line-height:1.45; }
+.sx-live-redesign .lr-context-score strong { color:#f0f2f6; font-size:clamp(16px,2.2vw,20px); font-weight:650; font-variant-numeric:tabular-nums; }
 .sx-live-redesign .lr-context-months { margin-top:5px; }
 .sx-live-redesign .lr-context-months table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; font-size:12px; }
 .sx-live-redesign .lr-context-months th,.sx-live-redesign .lr-context-months td { padding:6px 3px; text-align:right; border-top:1px solid #ffffff18; }
