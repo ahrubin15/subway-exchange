@@ -70,19 +70,19 @@ html:has(.sx-live-redesign) { scrollbar-gutter:stable; }
 .sx-live-redesign #liveCommutes .commute-chip.is-on { background:#3a3223; border-color:#89713f; color:#f5d783; }
 .sx-live-redesign #liveCommutes .commute-map { padding:0; border:1px solid #383e48; border-radius:13px; background:#1f2329; }
 .sx-live-redesign #liveCommutes .commute-reveal { animation:lr-commute-reveal .38s var(--lr-ease) both; }
-.sx-live-redesign #liveCommutes .commute-reveal .commute-leg + .commute-leg { animation:lr-commute-reveal .42s var(--lr-ease) 80ms both; }
 @keyframes lr-commute-reveal { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:none; } }
 .sx-live-redesign #liveCommutes .commute-map-head { padding:13px 15px; border-bottom:1px solid #ffffff13; }
 .sx-live-redesign #liveCommutes .commute-map-head strong { color:#f2f3f5; font-size:17px; letter-spacing:-.25px; }
 .sx-live-redesign #liveCommutes .commute-map-actions { display:flex; flex-wrap:wrap; gap:6px; }
 .sx-live-redesign #liveCommutes .commute-map .tiny-action { border-color:#474c55; background:#262a32; }
 .sx-live-redesign #liveCommutes .commute-map .tiny-action:hover { border-color:#777d8a; }
-.sx-live-redesign #liveCommutes .commute-strip { gap:0; padding:0; }
-.sx-live-redesign #liveCommutes .commute-leg { padding:12px 0 10px; }
-.sx-live-redesign #liveCommutes .commute-leg + .commute-leg { border-top:1px solid #ffffff18; }
-.sx-live-redesign #liveCommutes .commute-leg-head { gap:5px; color:#e0e3e8; }
-.sx-live-redesign #liveCommutes .commute-transfer { margin:0 15px 7px; color:#c6cad2; font-size:12px; font-weight:600; }
-.sx-live-redesign #liveCommutes .commute-track { position:relative; margin-top:6px; }
+.sx-live-redesign #liveCommutes .commute-strip { gap:0; padding:0 0 10px; }
+.sx-live-redesign #liveCommutes .commute-rides { display:grid; gap:5px; padding:11px 0 9px; }
+.sx-live-redesign #liveCommutes .commute-leg-head { flex-wrap:nowrap; gap:5px; color:#b7bdc7; font-size:13px; font-weight:500; line-height:1.3; }
+.sx-live-redesign #liveCommutes .commute-leg-head .roundel { flex:none; }
+.sx-live-redesign #liveCommutes .commute-leg-head b { color:#f2f3f5; font-weight:650; }
+.sx-live-redesign #liveCommutes .commute-ride .commute-train-status { min-height:0; padding-bottom:2px; }
+.sx-live-redesign #liveCommutes .commute-change { color:#f5d783; font-size:11px; font-style:normal; font-weight:650; line-height:1.25; }
 .sx-live-redesign #liveCommutes .commute-stops { position:relative; display:grid; gap:0; padding:0 8px; overflow:visible; }
 .sx-live-redesign #liveCommutes .commute-line { position:absolute; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
 .sx-live-redesign #liveCommutes .commute-line path { fill:none; stroke:var(--train); stroke-width:4; stroke-linejoin:round; }
@@ -371,7 +371,7 @@ html:has(.sx-live-redesign) { scrollbar-gutter:stable; }
 @media(max-width:360px) { .sx-live-redesign .lr-pass-bar { grid-template-columns:25px minmax(0,1fr) auto; gap:6px; } .sx-live-redesign .lr-pass-token { width:25px;height:25px; } .sx-live-redesign .lr-pass-copy span { font-size:10px; } .sx-live-redesign .lr-card-deadline { flex-wrap:nowrap; } .sx-live-redesign .lr-market-grid { grid-template-columns:1fr; } }
 @keyframes lr-phone-detail-in { from { opacity:0; } to { opacity:1; } }
 @media(prefers-reduced-motion:reduce) {
-  .sx-live-redesign #liveCommutes :is(.commute-reveal,.commute-leg,.commute-selection,.commute-chip,.commute-stop,.commute-stop i) { animation:none!important; transition:none!important; scale:none!important; }
+  .sx-live-redesign #liveCommutes :is(.commute-reveal,.commute-selection,.commute-chip,.commute-stop,.commute-stop i) { animation:none!important; transition:none!important; scale:none!important; }
   .sx-live-redesign #liveCommutes .commute-stop.is-train-stop i::after { animation:none; }
 }
 @media(prefers-reduced-motion:reduce) { .sx-live-redesign .lr-card,.sx-live-redesign .lr-spotlight,.sx-live-redesign .lr-card .pricebtn,.sx-live-redesign .lr-status i::before,.sx-live-redesign .lr-card-enter,.sx-live-redesign .lr-market-detail,.sx-live-redesign .lr-reward-toast,.sx-live-redesign .lr-reward-toast .nyc-coin,.sx-live-redesign .weekly-celebrate .nyc-coin,.sx-live-redesign .train-overlay:not(.sx-warm),.sx-live-redesign .train-overlay:not(.sx-warm) .train { animation:none!important; transition:none!important; } .sx-live-redesign .market-card.lr-card:hover { transform:none; } }
