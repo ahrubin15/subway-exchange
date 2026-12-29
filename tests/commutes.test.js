@@ -204,3 +204,43 @@ test('a slow refresh cannot undo a save made while it was running',async()=>{
   const sync=b.sync(),put=b.put(trip(1));release();await Promise.all([sync,put]);
   assert.deepEqual(b.list(),[trip(1)]);
 });
+
+test('plans a trip from the lines a rider ticked and adds the transfer',()=>{
+  const trip=(lines,from,to)=>C.planTrip(lines,from,to);
+  const flushing=trip(['1','2','3','7'],'701','137');
+  assert.deepEqual(flushing.legs.map(l=>[[...l.routes].sort().join(''),l.from,l.to]),[['7','701','725'],['123','127','137']]);
+  assert.deepEqual(flushing.unused,[]);
+  assert.deepEqual(trip(['2','7'],'137','701').legs.map(l=>l.routes[0]),['2','7']); // works from either end
+  assert.equal(trip(['4','5'],'621','419').legs.length,1); // same tracks: one train, no transfer
+  assert.deepEqual(trip(['7','A'],'701','725').unused,['A']);
+  assert.equal(trip(['7'],'701','137'),null);
+  assert.ok(C.missingLines(['7'],'701','137').includes('2'));
+  assert.equal(trip(['7'],'701','701'),null);
+  assert.equal(trip([],'701','725'),null);
+  assert.equal(trip(['1','7'],'725','127'),null); // the same station
+});
+test('every planned trip can be saved',()=>{
+  const all=C.lines,pick=(list,n)=>list[n%list.length];let planned=0;
+  for(let n=0;n<400;n++){
+    const lines=[...new Set([pick(all,n*7),pick(all,n*11+3),pick(all,n*5+1)])];
+    const from=pick(C.stationsFor(lines[0]),n*13).stop,to=pick(C.stationsFor(lines.at(-1)),n*17+5).stop;
+    const plan=C.planTrip(lines,from,to);if(!plan)continue;
+    planned++;
+    assert.ok(C.upsert([],{id:'t',name:'',legs:plan.legs}).list,JSON.stringify([lines,from,to,plan]));
+    assert.ok(C.connects(from,plan.legs[0].from)&&C.connects(plan.legs.at(-1).to,to));
+  }
+  assert.ok(planned>200);
+});
+
+test('quick trips last 24 hours, stay in this browser and keep their end time when edited',()=>{
+  let time=1e12;const storage=memory(),quick=()=>C.createQuickTrips({storage,userId:'u',now:()=>time});
+  quick().put({id:'q',name:'Museum',legs:work.legs});
+  assert.deepEqual(quick().list().map(c=>[c.id,c.expires]),[['q',1e12+86400000]]);
+  assert.deepEqual(C.createQuickTrips({storage,userId:'other',now:()=>time}).list(),[]);
+  assert.deepEqual(C.load(storage,'u'),[]); // never mixed in with saved commutes
+  time+=3600000;quick().put({id:'q',name:'Zoo',legs:work.legs});
+  assert.deepEqual(quick().list().map(c=>[c.name,c.expires]),[['Zoo',1e12+86400000]]);
+  time=1e12+86400000;assert.deepEqual(quick().list(),[]);
+  assert.throws(()=>C.createQuickTrips({storage:null,userId:'u'}).put(work),e=>e.reason==='storage');
+  assert.match(C.upsert(['a','b','c'].map(id=>({...work,id,legs:[leg('7','701',{a:'702',b:'705',c:'706'}[id])]})),{...work,id:'d'},C.QUICK_MAX).error,/3 quick trips/);
+});

@@ -261,7 +261,8 @@
       train.classList.toggle('is-live',!!stop);
       if(!stop){commuteMarkers.delete(strip);return null;}
       stop.classList.add('is-train-stop');
-      const x=stop.offsetLeft+stop.offsetWidth/2-(position.status===1?10:33),y=stop.offsetTop+11;
+      const center=stop.offsetLeft+stop.offsetWidth/2,back=stop.classList.contains('runs-back');
+      const x=center+(position.status===1?-10:back?13:-33),y=stop.offsetTop+7;
       const transform=`translate3d(${Math.max(0,x)}px,${y}px,0)`;
       if(train.style.transform!==transform){
         const from=getComputedStyle(train).transform;
@@ -277,54 +278,49 @@
 
     function updateCommuteTrains(map,legs){
       map.querySelectorAll('.commute-stops').forEach((strip,index)=>{
-        const {position,available}=legs[index];
+        const {position}=legs[index];
         const stop=placeCommuteTrain(strip,position,true);
-        const status=strip.closest('.commute-leg').querySelector('.commute-train-status'),label=status.querySelector('span');
-        status.querySelector('button').hidden=!stop;
-        if(!stop){label.textContent=available?'No train reported on this leg':'Live train position unavailable';return;}
+        const label=strip.closest('.commute-leg').querySelector('.commute-train-status');
+        label.hidden=!stop;
+        if(!stop)return;
         const station=stop.querySelector('span').textContent;
         const state=position.older?(position.status===1?'last reported at':'last reported toward'):['arriving at','at','toward'][position.status];
         label.textContent=`Live data · ${position.service} train ${state} ${station}`;
       });
     }
 
+    // Lays the stops out like a snake: left to right, around the bend, then right to left, so nothing scrolls sideways.
+    function layOutStops(strip) {
+      const stops = [...strip.querySelectorAll('.commute-stop')], width = strip.clientWidth;
+      if (!width) return;
+      const columns = Math.max(2, Math.min(stops.length, Math.floor(width / (width < 600 ? 78 : 112))));
+      strip.style.gridTemplateColumns = `repeat(${columns},minmax(0,1fr))`;
+      stops.forEach((stop, i) => {
+        const row = Math.floor(i / columns), back = row % 2 === 1;
+        stop.style.gridRow = row + 1; stop.style.gridColumn = (back ? columns - 1 - i % columns : i % columns) + 1;
+        stop.classList.toggle('runs-back', back);
+      });
+      const at = stops.map(stop => [stop.offsetLeft + stop.offsetWidth / 2, stop.offsetTop + 14]);
+      const reach = stops[0].offsetWidth / 2 - 1, r = 12;
+      let path = `M${at[0]}`;
+      for (let i = 1; i < at.length; i++) {
+        const [x, y] = at[i], [px, py] = at[i - 1];
+        if (y === py) { path += `H${x}`; continue; }
+        const side = Math.floor((i - 1) / columns) % 2 ? -1 : 1, edge = px + side * reach, sweep = side > 0 ? 1 : 0;
+        path += `H${edge - side * r}A${r} ${r} 0 0 ${sweep} ${edge} ${py + r}V${y - r}A${r} ${r} 0 0 ${sweep} ${edge - side * r} ${y}H${x}`;
+      }
+      const line = strip.querySelector('.commute-line path');
+      if (line.getAttribute('d') !== path) line.setAttribute('d', path);
+    }
+
     function enhanceCommuteMap(map, reveal) {
       const resize = new ResizeObserver(entries => entries.forEach(({target})=>{
-        updateEdges(target);
+        layOutStops(target);
         const marker=commuteMarkers.get(target);
         if(marker)placeCommuteTrain(target,marker.position);
       }));
-      function updateEdges(strip) {
-        const track = strip.closest('.commute-track');
-        const controls = strip.closest('.commute-leg').querySelector('.commute-scroll-controls');
-        const max = strip.scrollWidth - strip.clientWidth;
-        const canScroll = max > 2 && strip.clientWidth > 0;
-        const back = canScroll && strip.scrollLeft > 2;
-        const forward = canScroll && strip.scrollLeft < max - 2;
-        controls.hidden = !canScroll;
-        controls.firstElementChild.setAttribute('aria-disabled', String(!back));
-        controls.lastElementChild.setAttribute('aria-disabled', String(!forward));
-        track.classList.toggle('can-scroll-back', back);
-        track.classList.toggle('can-scroll-forward', forward);
-      }
-      for (const strip of map.querySelectorAll('.commute-stops')) {
-        const leg=strip.closest('.commute-leg'),controls=leg.querySelector('.commute-scroll-controls');
-        leg.querySelector('.commute-train-status button').onclick=()=>{
-          const stop=commuteMarkers.get(strip)?.stop;
-          if(!stop)return;
-          if(strip.scrollWidth>strip.clientWidth+2)focusCommuteStop(stop);
-          else stop.scrollIntoView({block:'nearest',behavior:commuteScrollBehavior()});
-        };
-        controls.onclick = event => {
-          const step = event.target.closest('button[data-commute-scroll]');
-          if (!step || step.getAttribute('aria-disabled') === 'true') return;
-          strip.scrollBy({ left: Number(step.dataset.commuteScroll) * strip.clientWidth * .7, behavior: commuteScrollBehavior() });
-        };
-        strip.addEventListener('scroll', () => updateEdges(strip), { passive: true });
-        updateEdges(strip);
-        resize.observe(strip);
-      }
-      map.querySelector('.commute-selection a').onclick = event => {
+      for (const strip of map.querySelectorAll('.commute-stops')) { layOutStops(strip); resize.observe(strip); }
+      map.querySelector('.commute-foot a').onclick = event => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         const board = document.getElementById('liveCards');
         if (!board) return;
@@ -335,13 +331,6 @@
       };
       if (reveal) map.classList.add('commute-reveal');
       return () => resize.disconnect();
-    }
-
-    function focusCommuteStop(stop) {
-      const strip = stop.closest('.commute-stops');
-      if (strip.scrollWidth > strip.clientWidth + 2) {
-        strip.scrollTo({ left: stop.offsetLeft + (stop.offsetWidth - strip.clientWidth) / 2, behavior: commuteScrollBehavior() });
-      }
     }
 
     // The ticket popup holds the market, its odds and the Token amounts. Everything else waits behind one link.
@@ -368,7 +357,7 @@
       document.body.append(notice); setTimeout(() => notice.remove(), 2300);
     }
 
-    return { renderBoard, decorateDetail, showReward, enhanceCommuteMap, focusCommuteStop, updateCommuteTrains,
+    return { renderBoard, decorateDetail, showReward, enhanceCommuteMap, updateCommuteTrains,
       syncDetail(host,row){
         marketContext?.refresh(host?.querySelector('.lr-market-context'));
       } };
