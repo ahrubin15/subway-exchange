@@ -32,8 +32,8 @@
     return quote.ask_ppm <= agreedPpm ? 'buy' : 'ask';
   }
 
-  function create({ safe, fmt, badge, routeColors, time }) {
-    const marketContext = typeof window === 'undefined' ? null : window.SubwayMarketContext?.create({ safe });
+  function create({ safe, fmt, badge, routeColors, time, lineScores }) {
+    const marketContext = typeof window === 'undefined' ? null : window.SubwayMarketContext?.create({ safe, lineScores });
     const carousels = new WeakMap();
     const freshLabel = (row, now, canTrade) => !canTrade(row) ? 'Updating odds' : secondsLeft(row, now) <= 120 ? 'Closing soon' : 'Live';
     function setStatus(el, row, now, canTrade) {
@@ -281,19 +281,52 @@
         const stop=placeCommuteTrain(strip,position,true);
         const status=strip.closest('.commute-leg').querySelector('.commute-train-status'),label=status.querySelector('span');
         status.querySelector('button').hidden=!stop;
-        if(!stop){label.textContent=available?'No train reported on this leg':'Live train position unavailable';return;}
+        if(!stop){label.textContent=available?'No train reported on this stretch':'Live train position unavailable';return;}
         const station=stop.querySelector('span').textContent;
         const state=position.older?(position.status===1?'last reported at':'last reported toward'):['arriving at','at','toward'][position.status];
         label.textContent=`Live data · ${position.service} train ${state} ${station}`;
       });
     }
 
+    // legs: [{ available, rows, why, dates, lately }], worded by next-trains.js. Runs every second, so it only redraws changes.
+    function updateNextTrains(map,legs){
+      let explained=false; // one full explanation per commute; the other legs only need their dates
+      map.querySelectorAll('.commute-next-trains').forEach((section,index)=>{
+        const {available,rows,why,dates}=legs[index],full=!!why&&!explained;
+        if(why)explained=true;
+        const signature=JSON.stringify([available,rows,why,dates,full]);
+        if(section.dataset.signature===signature)return;
+        section.dataset.signature=signature;
+        section.querySelector('ol').innerHTML=rows.map(row=>`<li>${badge(row.route,'small')}<div><small>${safe(row.label)}</small> <strong>${safe(row.value)}${row.unit?` <span>${safe(row.unit)}</span>`:''}</strong></div>${row.unconfirmed?'<em>Not confirmed yet</em>':row.percent?`<b>${safe(row.percent)}<span class="sr-only"> right within 2 minutes</span></b>`:''}</li>`).join('');
+        section.classList.toggle('has-percent',!!why);
+        const status=section.querySelector('p[role="status"]');
+        status.textContent=rows.length?'':available?'No trains listed for this trip right now':'Arrival times unavailable';
+        status.hidden=!!rows.length;
+        section.querySelector('.commute-unconfirmed').textContent=rows.some(row=>row.unconfirmed)?'No train assigned yet, so it may not come.':'';
+        const note=section.querySelector('.commute-why');
+        if(note)note.innerHTML=!why?'':full?`<b>${safe(why.percent)} means:</b> ${safe(why.text)} Based on ${safe(dates)}.`:`Based on ${safe(dates)}.`;
+      });
+      const more=map.querySelector('.commute-accuracy');
+      if(!more)return;
+      const stations=[...map.querySelectorAll('.commute-stops')].map(strip=>strip.querySelector('.commute-stop span').textContent);
+      const part=(name,{percent,dates})=>`<b>${safe(percent)}</b> ${name} (${safe(dates)})`;
+      const html=legs.map(({lately},index)=>lately?`<li>${badge(lately.route,'small')}<span>Lately, ${safe(lately.away)} away: ${[lately.station&&part('at '+safe(stations[index]),lately.station),lately.line&&part(`on the whole ${safe(lately.route)} line`,lately.line)].filter(Boolean).join(', ')}</span></li>`:'').join('');
+      const list=more.querySelector('ul');
+      if(list.dataset.html!==html){list.dataset.html=html;list.innerHTML=html;}
+    }
+
     function enhanceCommuteMap(map, reveal) {
       const resize = new ResizeObserver(entries => entries.forEach(({target})=>{
+        shareRows(target);
         updateEdges(target);
         const marker=commuteMarkers.get(target);
         if(marker)placeCommuteTrain(target,marker.position);
       }));
+      // When the stops need several rows, share them out evenly instead of leaving one alone on the last row.
+      function shareRows(strip) {
+        const stops=strip.querySelectorAll('.commute-stop').length,most=Math.max(1,Math.floor((strip.clientWidth-20)/91));
+        strip.style.setProperty('--columns',Math.max(Math.ceil(stops/Math.ceil(stops/most)),Math.min(4,most)));
+      }
       function updateEdges(strip) {
         const track = strip.closest('.commute-track');
         const controls = strip.closest('.commute-leg').querySelector('.commute-scroll-controls');
@@ -321,6 +354,7 @@
           strip.scrollBy({ left: Number(step.dataset.commuteScroll) * strip.clientWidth * .7, behavior: commuteScrollBehavior() });
         };
         strip.addEventListener('scroll', () => updateEdges(strip), { passive: true });
+        shareRows(strip);
         updateEdges(strip);
         resize.observe(strip);
       }
@@ -368,7 +402,7 @@
       document.body.append(notice); setTimeout(() => notice.remove(), 2300);
     }
 
-    return { renderBoard, decorateDetail, showReward, enhanceCommuteMap, focusCommuteStop, updateCommuteTrains,
+    return { renderBoard, decorateDetail, showReward, enhanceCommuteMap, focusCommuteStop, updateCommuteTrains, updateNextTrains,
       syncDetail(host,row){
         marketContext?.refresh(host?.querySelector('.lr-market-context'));
       } };

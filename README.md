@@ -11,6 +11,7 @@ The visual direction uses the existing Subway Exchange mark and subway-route col
 - The live guest pass starts with 250 browser-local practice Tokens and permits two predictions using current live quote IDs and prices, with a 100-Token maximum stake. The pass is for practice only and never affects the account ledger, Crews or global standings.
 - After the second pick, the existing account signup flow offers the existing 1,000-Token opening grant for newly created accounts. No guest balance is transferred into an account.
 - `0054_guest_market_outcomes.sql` proposes a narrow read-only RPC for official outcomes of published beta markets. Until the RPC is deployed, the local preview accepts practice picks and leaves them awaiting official results. Production enables the pass only when this RPC is available; review the migration, existing privacy/terms disclosures and migration order with the team before release. It is independent of Ben's saved-commutes schema (`0053`).
+- `0056_accuracy_tags.sql` proposes a table of MTA prediction accuracy for saved commutes. It isn't live. What it does: `docs/accuracy-tags.md`. How to set it up: `docs/accuracy-setup.md`.
 - `?practice=1` retains the fully simulated offline preview. `?classic=1` opens the existing live interface for comparison.
 
 Run the UI and guest trial state tests with `node --test tests/*.test.js`.
