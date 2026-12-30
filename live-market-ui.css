@@ -224,6 +224,10 @@ html:has(.sx-live-redesign) { scrollbar-gutter:stable; }
 .sx-live-redesign .lr-card .card-side-buttons .pricebtn { min-height:32px!important; padding-block:4px; }
 .sx-live-redesign .lr-card .pricebtn,.sx-live-redesign .lr-spotlight .pricebtn { transition:background .22s var(--lr-ease),color .22s var(--lr-ease),border-color .22s var(--lr-ease),transform .22s var(--lr-ease); font-size:13px; font-weight:650; }
 .sx-live-redesign .lr-card .pricebtn:active:not(:disabled),.sx-live-redesign .lr-spotlight .pricebtn:active:not(:disabled) { transform:scale(.97); }
+.sx-live-redesign .pricebtn.is-updating { opacity:.5; }
+.sx-live-redesign .rh-swipe.is-waiting { cursor:default; }
+.sx-live-redesign .rh-swipe.is-waiting .swipe-text { animation:sxPulse 1s ease-in-out infinite; }
+.sx-live-redesign .rh-swipe.is-waiting .swipe-glyph { visibility:hidden; }
 .sx-live-redesign .lr-card .pricebtn b,.sx-live-redesign .lr-spotlight .pricebtn b { display:inline-block; font-variant-numeric:tabular-nums; }
 .sx-live-redesign .lr-card-enter { animation:lr-enter .35s var(--lr-ease) both; }
 @keyframes lr-enter { from { opacity:0; transform:translateY(7px); } to { opacity:1; transform:none; } }

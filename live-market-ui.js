@@ -16,11 +16,15 @@
   const closingMarket = (rows, now, canTrade) => rows.filter(row => secondsLeft(row, now) > 0 && canTrade(row))
     .sort((a, b) => Date.parse(a.lock_at) - Date.parse(b.lock_at))[0] || null;
   const wrap = (index, size) => ((index % size) + size) % size;
-  function featuredRoutes(rows, now, canTrade) {
+  // One market per line: the next to close that still leaves time to bet. The market already on show (shown: line -> id)
+  // stays until it is about to close, so a card never turns into a different market just as someone taps it.
+  const FEATURED_MIN_SECONDS = 20;
+  function featuredRoutes(rows, now, canTrade, shown = new Map()) {
     const byRoute = new Map();
+    const score = row => (canTrade(row) ? 4 : 0) + (secondsLeft(row, now) >= FEATURED_MIN_SECONDS ? 2 : 0) + (shown.get(row.route) === row.market_id ? 1 : 0);
     for (const row of rows.filter(item => secondsLeft(item, now) > 0).sort((a,b) => Date.parse(a.lock_at) - Date.parse(b.lock_at))) {
       const prior = byRoute.get(row.route);
-      if (!prior || (!canTrade(prior) && canTrade(row))) byRoute.set(row.route, row);
+      if (!prior || score(row) > score(prior)) byRoute.set(row.route, row);
     }
     return [...byRoute.values()].sort((a,b) => a.route.localeCompare(b.route, 'en', { numeric: true }));
   }
@@ -49,13 +53,14 @@
         const value = button.querySelector('b');
         if (value.textContent && value.textContent !== label && !matchMedia('(prefers-reduced-motion: reduce)').matches) value.animate([{ opacity: .45, transform: 'translateY(3px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.25,1)' });
         if (value.textContent !== label) { value.textContent = label; button.setAttribute('aria-label', `${side} ${label}, ${row.station}`); }
-        button.disabled = !canTrade(row);
+        // Still tappable while the odds update: the ticket opens with this side and shows the new price when it arrives.
+        button.classList.toggle('is-updating', !canTrade(row));
       }
     }
     function wireCard(card, id, open) {
       // The whole card opens the market, so its name is plain text. Enter does the same from the keyboard.
       card.tabIndex = 0; card.setAttribute('role', 'group');
-      card.addEventListener('click', event => { if (!event.target.closest('button:disabled')) open(id, event.target.closest('[data-lr-pick]')?.dataset.lrPick || null); });
+      card.addEventListener('click', event => open(id, event.target.closest('[data-lr-pick]')?.dataset.lrPick || null));
       card.addEventListener('keydown', event => { if (event.key === 'Enter' && event.target === card) { event.preventDefault(); open(id, null); } });
     }
 
@@ -110,11 +115,23 @@
     }
     const resting = view => !view.held && !view.dragging && Date.now() - view.scrolledAt > 250;
 
+    function syncHeroes(view) {
+      const { pool, now, canTrade, open } = view;
+      for (const row of pool) {
+        const panel = panelFor(view, row.route);
+        if (!panel) continue;
+        // A press on a card that is swapped out before the finger lifts would be lost.
+        const swap = panel.firstElementChild && panel.firstElementChild.dataset.market !== row.market_id;
+        if (!swap || resting(view)) syncHero(panel, row, now, canTrade, open);
+      }
+    }
+
     function syncCarousel(view) {
-      const { pool, viewport, dots, now, canTrade, open } = view;
+      const { pool, viewport, dots } = view;
       const order = pool.map(row => row.route), shown = [...viewport.children].map(panel => panel.dataset.route);
       if (order.join() !== shown.join()) {
-        if (!resting(view)) return; // never move the row under someone's finger
+        // Never move the row under someone's finger, but keep the cards already in it up to date.
+        if (!resting(view)) return syncHeroes(view);
         const place = Math.max(0, shown.indexOf(view.route));
         const existing = new Map([...viewport.children].map(panel => [panel.dataset.route, panel]));
         for (const [route, panel] of existing) if (!order.includes(route)) panel.remove();
@@ -129,7 +146,7 @@
         view.host.classList.toggle('lr-carousel-single', order.length === 1);
         markDots(view);
       }
-      for (const row of pool) syncHero(panelFor(view, row.route), row, now, canTrade, open);
+      syncHeroes(view);
       // Hold the current market in place when the row changes size or comes back into view.
       const current = panelFor(view, view.route);
       if (viewport.clientWidth && resting(view) && Math.abs(panelLeft(view, current) - viewport.scrollLeft) > 2) goTo(view, view.route, false);
@@ -140,12 +157,19 @@
       const taken = () => { view.rotate = false; }; // once someone moves the row themselves, it stops turning on its own
       let drag = null, suppressUntil = 0;
       viewport.addEventListener('scroll', () => { view.scrolledAt = Date.now(); readPosition(view); }, { passive: true });
-      viewport.addEventListener('touchstart', () => { view.held = true; taken(); }, { passive: true });
-      for (const type of ['touchend', 'touchcancel']) viewport.addEventListener(type, () => { view.held = false; view.scrolledAt = Date.now(); }, { passive: true });
+      const letGo = () => { view.held = false; view.scrolledAt = Date.now(); };
+      viewport.addEventListener('touchstart', event => {
+        view.held = true; taken();
+        // Listen on the touched element itself: if it leaves the page mid-touch, its touchend never reaches the row.
+        for (const type of ['touchend', 'touchcancel']) event.target.addEventListener(type, letGo, { passive: true, once: true });
+      }, { passive: true });
       viewport.addEventListener('wheel', event => { if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) taken(); }, { passive: true });
       viewport.addEventListener('dragstart', event => event.preventDefault());
       viewport.addEventListener('pointerdown', event => {
-        if (event.pointerType !== 'mouse' || event.button !== 0 || view.pool.length < 2) return;
+        if (event.pointerType !== 'mouse' || event.button !== 0) return;
+        view.held = true;
+        for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, letGo, { once: true });
+        if (view.pool.length < 2) return;
         drag = { id: event.pointerId, x: event.clientX, left: viewport.scrollLeft, route: view.route, moved: 0 };
       });
       viewport.addEventListener('pointermove', event => {
@@ -171,21 +195,21 @@
       }
       for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) viewport.addEventListener(type, release);
       viewport.addEventListener('click', event => {
+        // The end of a mouse drag is not a tap. Any real tap opens the market, including one peeking in from the side.
+        if (Date.now() < suppressUntil) { event.preventDefault(); event.stopPropagation(); return; }
         const panel = event.target.closest('.lr-carousel-panel');
-        const peek = panel && panel.dataset.route !== view.route && event.detail > 0;
-        if (Date.now() >= suppressUntil && !peek) return;
-        event.preventDefault(); event.stopPropagation();
-        if (peek && Date.now() >= suppressUntil) { taken(); goTo(view, panel.dataset.route); }
+        if (panel && panel.dataset.route !== view.route) { taken(); goTo(view, panel.dataset.route); }
       }, true);
       dots.addEventListener('click', event => { const dot = event.target.closest('button'); if (dot) { taken(); goTo(view, dot.dataset.route); } });
     }
 
     function renderCarousel(host, rows, now, canTrade, open, featured) {
       if (!host) return;
-      const pool = featured ? featuredRoutes(rows, now, canTrade) : [];
+      let view = carousels.get(host);
+      const shown = new Map([...(view?.viewport.children || [])].map(panel => [panel.dataset.route, panel.firstElementChild?.dataset.market]));
+      const pool = featured ? featuredRoutes(rows, now, canTrade, shown) : [];
       host.hidden = !pool.length;
       if (!pool.length) return;
-      let view = carousels.get(host);
       if (!view) {
         host.classList.add('lr-carousel'); host.setAttribute('aria-label', 'Featured subway markets');
         host.innerHTML = '<div class="lr-carousel-viewport"></div><div class="lr-carousel-dots" role="group" aria-label="Choose a featured market"></div>';

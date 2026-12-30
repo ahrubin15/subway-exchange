@@ -339,7 +339,7 @@ window.SubwayLivePreview = {
       .sx-nomoney{border:1px solid #bb9b62;background:#342c24;color:#ffe6b5;border-radius:12px;padding:10px 12px;margin:0 0 14px;font-size:14px;line-height:1.35}`;
     document.head.appendChild(sxStyle);
     // Safety net: a yellow fill that is not being dragged, not finishing and not waiting on a purchase must never stay on screen.
-    setInterval(()=>{const f=document.getElementById('swipeProgress'),w=window.__sxSwipe;if(!f||f.style.opacity!=='1')return;if(state.purchaseBusy||state.purchase?.waiting||(w&&(w.active||Date.now()<w.until)))return;f.style.transition='height .18s ease,opacity .18s ease';f.style.opacity='0';f.style.height='0';f.innerHTML='';dlog('sweep');},700);
+    setInterval(()=>{const f=document.getElementById('swipeProgress'),w=window.__sxSwipe;if(!f||f.style.opacity!=='1')return;if(state.purchaseBusy||(w&&(w.active||Date.now()<w.until)))return;f.style.transition='height .18s ease,opacity .18s ease';f.style.opacity='0';f.style.height='0';f.innerHTML='';dlog('sweep');},700);
     showWelcome();
     function renderShell(){
       if(!state.rows.length){state.rows=rememberedMarkets();state.board=new Map(state.rows.map(r=>[r.market_id,r]));}
@@ -465,12 +465,13 @@ window.SubwayLivePreview = {
       const row=visibleRows().find(r=>r.market_id===p.market.market_id);
       return !state.error&&!!row?.quotes[p.side]&&steady(row,Date.now()+state.offset)&&Number.isInteger(p.stake)&&p.stake>=10&&p.stake<=250&&p.stake*100<=Number(state.player?.available_minor);
     }
-    const PUNCH_WAIT_MS=12000;
+    const PUNCH_WAIT_MS=12000,PUNCH_POLL_MS=700;
     function punchTicket(p){
       if(state.purchase!==p||state.purchaseBusy||p.uncertain||p.failure||p.waiting||!canPunch(p))return;
       if(purchaseValid(p)){submitPurchase();return;}
       p.waiting={ask:p.quote.ask_ppm,until:Date.now()+PUNCH_WAIT_MS};
-      setPunching(true);updateClassic();
+      // Nothing has been sent yet, so the yellow screen comes down and the ticket says what it is waiting for.
+      resetFill();updateClassic();
       if(p.waiting)refresh();
     }
     function settlePunch(p,row){
@@ -484,7 +485,7 @@ window.SubwayLivePreview = {
       const agreed=p.waiting.ask;p.waiting=null;
       if(action==='ask'){priceOffer(p,q);return;}
       p.improved=q.ask_ppm<agreed;p.quote=q;p.market=row;p.key=crypto.randomUUID();
-      submitPurchase();if(!state.purchaseBusy)resetFill();
+      flashFill();submitPurchase();if(!state.purchaseBusy)resetFill();
     }
     function updatePurchase(){
       if(restored)return updateClassic();
@@ -500,6 +501,8 @@ window.SubwayLivePreview = {
     }
     const ticketRef=id=>'#'+String(id||'').replace(/-/g,'').slice(0,8).toUpperCase();
     function setPunching(on){const f=document.getElementById('swipeProgress');if(!f)return;f.innerHTML=on?'<span class="sx-punching">Punching your ticket…</span>':'';}
+    // The full yellow screen, for a ticket sent without a swipe because it had to wait for a price.
+    function flashFill(){const f=document.getElementById('swipeProgress');if(f)Object.assign(f.style,{transition:'none',left:'0',bottom:'0',width:'100vw',height:'100dvh',borderRadius:'0',opacity:'1'});}
     function resetFill(){const f=document.getElementById('swipeProgress');if(f){f.style.opacity='0';f.style.height='0';f.innerHTML='';}}
     async function findPlacedTicket(p,since){
       try{const rows=await rpc('get_my_portfolio',state.token);
@@ -805,15 +808,20 @@ window.SubwayLivePreview = {
     const addressMarket=()=>new URLSearchParams(location.search).get('market')||'';
     function openMarket(id,side){
       if(ticketBusy()||openTicket())return;
-      const row=(guest.on?guestRows():visibleRows()).find(r=>r.market_id===id);if(!row)return;
+      const row=(guest.on?guestRows():availableMarketRows()).find(r=>r.market_id===id);
+      if(!row){showToast('That market just closed. Pick another.');return;}
       linkedMarket='';
-      if(addressMarket())history.replaceState(history.state,'',marketHref(id,side));
+      // The last market's Back step may still be on its way. Without this it would close the market opened here.
+      if(closingAddress){closingAddress=false;reopening=()=>history.pushState({sxBoard:true},'',marketHref(id,side));}
+      else if(addressMarket())history.replaceState(history.state,'',marketHref(id,side));
       else history.pushState({sxBoard:true},'',marketHref(id,side));
       if(guest.on)guestOpen(row,side);else openPurchase(row,side);
     }
+    let closingAddress=false,reopening=null;
     function clearMarketAddress(){
       if(!liveUI||!restored||!addressMarket())return;
-      if(history.state?.sxBoard)history.back();else history.replaceState(null,'',marketHref());
+      if(reopening){reopening=null;closingAddress=true;return;} // its Back step is already on the way
+      if(history.state?.sxBoard){if(!closingAddress){closingAddress=true;history.back();}}else history.replaceState(null,'',marketHref());
     }
     function openLinkedMarket(rows,loaded,error){
       if(!linkedMarket||openTicket())return;
@@ -825,6 +833,8 @@ window.SubwayLivePreview = {
     }
     window.addEventListener('popstate',()=>{
       if(!liveUI||!restored)return;
+      closingAddress=false;
+      if(reopening){const push=reopening;reopening=null;if(openTicket()){push();return;}}
       const id=addressMarket(),side=new URLSearchParams(location.search).get('side'),ticket=openTicket();
       if((ticket?.market.market_id||'')===id)return;
       if(ticketBusy()){history.pushState({sxBoard:true},'',marketHref(ticket.market.market_id));return;} // never drop a ticket mid-purchase
@@ -1259,7 +1269,7 @@ window.SubwayLivePreview = {
       const other=document.getElementById('liveOther');if(other)other.onclick=()=>{p.custom=true;p.stake=NaN;renderClassicPurchase();document.getElementById('liveStake')?.focus();};
       const input=document.getElementById('liveStake');if(input)input.oninput=()=>{p.stake=input.value===''?NaN:Number(input.value);updateClassic();};
       const review=document.getElementById('reviewPick');if(review)review.onclick=()=>{if(canPunch(p)){p.stage='slip';renderClassicPurchase();}};
-      const edit=document.getElementById('liveEdit');if(edit)edit.onclick=()=>{if(!state.purchaseBusy&&!p.uncertain){p.stage='detail';renderClassicPurchase();}};
+      const edit=document.getElementById('liveEdit');if(edit)edit.onclick=()=>{if(!state.purchaseBusy&&!p.uncertain){p.waiting=null;p.stage='detail';renderClassicPurchase();}};
       const retry=document.getElementById('liveRetry');if(retry)retry.onclick=()=>submitPurchase(true);
       if(p.stage==='slip')wireClassicSwipe();updateClassic();
     }
@@ -1294,13 +1304,20 @@ window.SubwayLivePreview = {
       }
       const status=document.getElementById('liveQuoteStatus');if(!status)return;
       const valid=canPunch(p),gross=valid?Math.floor(p.stake*100*1000000/p.quote.ask_ppm+.5):NaN;
-      status.textContent=state.purchaseBusy?'Submitting...':p.uncertain?'Result unknown. Retry the same request.':p.failure||(!p.side?'Choose YES or NO.':!Number.isInteger(p.stake)||p.stake<10||p.stake>250?'Enter 10-250 whole Tokens.':!valid?(p.stake*100>Number(state.player?.available_minor)?'Insufficient Tokens.':unavailableQuoteMessage(p)):p.waiting?'Getting the latest price…':'');
+      status.textContent=state.purchaseBusy?'Submitting...':p.uncertain?'Result unknown. Retry the same request.':p.failure||(!p.side?'Choose YES or NO.':!Number.isInteger(p.stake)||p.stake<10||p.stake>250?'Enter 10-250 whole Tokens.':!valid?(p.stake*100>Number(state.player?.available_minor)?'Insufficient Tokens.':unavailableQuoteMessage(p)):'');
       for(const [id,v] of [['classicRisk',p.stake*100],['classicReturn',gross],['classicProfit',gross-p.stake*100]]){const el=document.getElementById(id);if(el)el.innerHTML=cash(v);}
       const lock=document.getElementById('classicLock');if(lock)lock.textContent=lockText(p.market);
       for(const b of document.querySelectorAll('#livePurchase [data-side],#livePurchase [data-stake],#liveOther,#liveStake,#liveCancel'))b.disabled=state.purchaseBusy||p.uncertain;
       const review=document.getElementById('reviewPick');if(review)review.disabled=!valid||state.purchaseBusy||!!p.failure;
       const zone=document.getElementById('swipeZone');if(zone){zone.setAttribute('aria-disabled',String(!valid||state.purchaseBusy||!!p.waiting||p.uncertain||!!p.failure));zone.tabIndex=valid&&!p.waiting&&!p.uncertain&&!p.failure&&!state.purchaseBusy?0:-1;}
-      const edit=document.getElementById('liveEdit');if(edit)edit.disabled=state.purchaseBusy||!!p.waiting||p.uncertain;
+      if(zone){
+        zone.classList.toggle('is-waiting',!!p.waiting);
+        const text=zone.querySelector('.swipe-text'),label=p.waiting?'Getting the latest price\u2026':isDesktop()?'Drag up to punch ticket':'Swipe up to punch ticket';
+        if(text&&text.textContent!==label)text.textContent=label;
+        const sub=zone.querySelector('.swipe-sub'),hint=p.waiting?'Your ticket punches by itself. Tap Edit to stop.':isDesktop()?'Drag until the ticket fills yellow, or press Enter':'Slide from here to submit';
+        if(sub&&sub.textContent!==hint)sub.textContent=hint;
+      }
+      const edit=document.getElementById('liveEdit');if(edit)edit.disabled=state.purchaseBusy||p.uncertain;
       const retry=document.getElementById('liveRetry');if(retry){retry.hidden=!p.uncertain;retry.disabled=state.purchaseBusy;}
     }
     const isDesktop=()=>matchMedia('(hover: hover) and (pointer: fine)').matches&&window.innerWidth>=720;
@@ -1791,7 +1808,7 @@ window.SubwayLivePreview = {
     setInterval(()=>{
       const t=Date.now(),now=t+state.offset;
       if(state.tab==='lines'&&state.token){const live=state.rows.filter(r=>Date.parse(r.lock_at)>now),dark=!!state.updated&&(!live.length||live.every(r=>!tradable(r)));
-        if(t-lastBoardPoll>=(dark?1500:5000)){lastBoardPoll=t;refresh();}}
+        if(t-lastBoardPoll>=(state.purchase?.waiting?PUNCH_POLL_MS:dark?1500:5000)){lastBoardPoll=t;refresh();}}
       if(t-lastPortfolioPoll>=5000){lastPortfolioPoll=t;refreshPortfolio();}
     },500);
     document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(state.tab==='portfolio')refreshPortfolio();else if(state.tab==='me'){refreshMe();refreshPortfolio();}else if(['crew','ranks'].includes(state.tab)){refreshSocial();refreshPortfolio();}else{renderRows();refresh();refreshPortfolio();}}});
