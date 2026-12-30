@@ -180,7 +180,7 @@ window.SubwayLivePreview = {
       const signOut=document.getElementById('liveLogout');if(signOut)signOut.hidden=true;
       main.innerHTML=`<div class="pagehead"><h1>${register?'Create Account':'Sign In'}</h1></div><div class="notice">Virtual Tokens only, no real money. Verify your email to start playing.</div><form id="liveLogin" class="shell-section"><label class="form-label" for="liveEmail">Email</label><input class="field" id="liveEmail" type="email" autocomplete="email" required><label class="form-label" for="livePassword">Password</label><input class="field" id="livePassword" type="password" autocomplete="${register?'new-password':'current-password'}" ${register?'minlength="12"':''} required>${register?'<p class="fineprint">Use at least 12 characters. Verify your email before signing in.</p>':''}<button class="btn fill" id="liveSubmit" style="margin-top:14px" type="submit" ${register?'':'disabled'}>${register?'Create Account':'Sign In'}</button>${!register?'<button class="auth-link" type="button" id="liveResendConfirmation">Resend confirmation email</button>':''}<p id="liveLoginStatus" role="status">${safe(message)}</p></form>${GOOGLE_ENABLED?'<div class="auth-or" aria-hidden="true"><span>or</span></div><button class="btn secondary fill auth-google" id="liveGoogle" type="button"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span>Continue with Google</span></button>':''}${register?'<button class="auth-link" id="liveAuthToggle" type="button">Already have an account? Sign In</button>':'<button class="btn secondary fill" id="liveAuthToggle" type="button">Create Account</button>'}<p class="fineprint">Your session stays signed in on this browser until you sign out or it is invalidated.</p>`;
       document.getElementById('liveAuthToggle').onclick=()=>signInView('',!register);
-      if(document.body.classList.contains('sx-live-redesign')&&!beta.full){const back=document.createElement('button');back.type='button';back.className='lr-back-markets';back.textContent='← Back to markets';back.onclick=()=>{if(!authStarting)guestView();};main.prepend(back);}
+      if(document.body.classList.contains('sx-live-redesign')&&!beta.full&&guestEnabled){const back=document.createElement('button');back.type='button';back.className='lr-back-markets';back.textContent='← Back to markets';back.onclick=()=>{if(!authStarting)guestView();};main.prepend(back);}
       const liveGoogle=document.getElementById('liveGoogle');if(liveGoogle)liveGoogle.onclick=async()=>{
         // Google sign-in: redirects to Google and back to this page; Supabase restores the session on return (detectSessionInUrl) and bootAuth() enters it.
         if(authStarting||authSigningOut||!authClient)return;
@@ -1472,8 +1472,8 @@ window.SubwayLivePreview = {
     const guestEnabled=guestParam==='0'?false:(guestParam==='1'||GUEST_DEFAULT);
     const guest={on:false,rows:[],loaded:false,busy:false,error:'',fails:0,timer:null,tick:null,route:'ALL',type:'All Types',search:'',sig:'',pick:null,signature:''};
     const passAPI=liveUI?window.SubwayLiveGuest:null,localPreview=['localhost','127.0.0.1','::1'].includes(location.hostname);
-    const guestPass={available:!!passAPI&&localPreview,resultService:false,checked:false,busy:false,polling:false,nextPoll:0,state:null};
-    const passState=()=>passAPI?.load(localStorage);
+    const guestPass={available:!!passAPI&&localPreview&&!!localStorageSafe(),resultService:false,checked:false,busy:false,polling:false,nextPoll:0,state:null};
+    const passState=()=>passAPI?.load(localStorageSafe());
     const withPassLock=fn=>navigator.locks?.request?navigator.locks.request(passAPI.KEY,fn):Promise.resolve().then(fn);
     const trainToken='<svg class="lr-pass-token" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="#f2c44b" stroke="#c7962f" stroke-width="1.6"/><path fill="#17202c" d="M14.5 8.5h11a4 4 0 0 1 4 4V26a3.5 3.5 0 0 1-3.5 3.5H14a3.5 3.5 0 0 1-3.5-3.5V12.500a4 4 0 0 1 4-4Z"/><path fill="#f2c44b" d="M13.500 14h5.700v6.500h-5.700zM20.800 14h5.700v6.500h-5.700zM17 10.500h6v1.700h-6z"/><circle cx="14.800" cy="25" r="1.600" fill="#f2c44b"/><circle cx="25.200" cy="25" r="1.600" fill="#f2c44b"/><path fill="none" stroke="#17202c" stroke-width="2" stroke-linecap="round" d="m14.500 30.500-2 3.500m13-3.500 2 3.500"/></svg>';
     function renderGuestPass(){
@@ -1487,7 +1487,7 @@ window.SubwayLivePreview = {
     async function checkGuestPass(){
       if(!passAPI||guestPass.checked)return;
       try{const {data,error}=await authClient.rpc('get_guest_market_outcomes',{p_market_ids:[]});guestPass.resultService=!error&&Array.isArray(data);}catch{}
-      guestPass.checked=true;guestPass.available=guestPass.resultService||localPreview;
+      guestPass.checked=true;guestPass.available=(guestPass.resultService||localPreview)&&!!localStorageSafe();
       if(guest.on){renderGuestPass();guestSheetSync();}
     }
     async function pollGuestResults(){
@@ -1495,7 +1495,7 @@ window.SubwayLivePreview = {
       const pending=passState().tickets.filter(t=>t.status==='pending'&&Date.now()>=Date.parse(t.deadline||t.lockAt)).map(t=>t.marketId);
       if(!pending.length)return;guestPass.polling=true;guestPass.nextPoll=Date.now()+12000;
       try{const {data,error}=await authClient.rpc('get_guest_market_outcomes',{p_market_ids:[...new Set(pending)]});if(error||!Array.isArray(data))return;
-        const completed=await withPassLock(()=>{const current=passState(),settled=passAPI.settle(current,data);if(settled.length)passAPI.save(localStorage,current);return settled;});
+        const completed=await withPassLock(()=>{const current=passState(),settled=passAPI.settle(current,data);if(settled.length)passAPI.save(localStorageSafe(),current);return settled;});
         if(completed.length){renderGuestPass();const returned=completed.reduce((sum,t)=>sum+t.payoutMinor,0);if(returned)liveUI.showReward('+'+tokens(returned)+' practice Tokens returned');else showToast('Your practice prediction settled.');}
       }catch{}finally{guestPass.polling=false;}
     }
@@ -1516,7 +1516,7 @@ window.SubwayLivePreview = {
       try{
         const ctrl=new AbortController(),t=setTimeout(()=>ctrl.abort(),12000);
         let m,c;try{[m,c]=await Promise.all([authClient.rpc('get_open_markets').abortSignal(ctrl.signal),authClient.rpc('get_gameplay_line_config').abortSignal(ctrl.signal)]);}finally{clearTimeout(t);}
-        if(!guest.on)return;
+        if(!guest.on){guest.busy=false;return;}
         if(m.error||c.error||!Array.isArray(m.data))throw Error('bad response');
         applyLineConfig(c.data);
         const now=Date.now(),fresh=groupMarkets(m.data);
@@ -1693,7 +1693,7 @@ window.SubwayLivePreview = {
           const result=await withPassLock(()=>{
             const r=guestCurrent(),current=passState();
             if(!r||guest.error||r.quotes[side].ask_ppm>ask)return {ok:false,error:'Odds updated. Review your current quote.'};
-            const placed=passAPI.place(current,r,side,stake);if(placed.ok)passAPI.save(localStorage,current);return placed;
+            const placed=passAPI.place(current,r,side,stake);if(placed.ok)passAPI.save(localStorageSafe(),current);return placed;
           });
           if(!result.ok){p.trialError=result.error;return;}
           p.trialComplete=true;renderGuestPass();showClassicTrain(p.market.route);showToast('Practice ticket punched · '+side+' · '+tokens(result.ticket.stakeMinor));
