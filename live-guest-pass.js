@@ -38,11 +38,16 @@
     state.balance -= stakeMinor; state.tickets.push(ticket);
     return { ok: true, ticket };
   }
+  // Both times come from the server, so a device clock that runs fast or slow cannot hold a ticket back.
+  function decidedBeforeLock(result, ticket) {
+    const lock = Date.parse(ticket.lockAt);
+    return Number.isFinite(lock) && Date.parse(result.decided_at) < lock;
+  }
   function settle(state, outcomes) {
     const completed = [], byId = new Map((Array.isArray(outcomes) ? outcomes : []).map(item => [item.market_id, item]));
     for (const ticket of state.tickets) {
       const result = byId.get(ticket.marketId);
-      if (ticket.status !== 'pending' || !result || !['YES','NO','VOID'].includes(result.decision) || !Number.isFinite(Date.parse(result.decided_at)) || Date.parse(result.decided_at) < ticket.placedAt) continue;
+      if (ticket.status !== 'pending' || !result || !['YES','NO','VOID'].includes(result.decision) || !Number.isFinite(Date.parse(result.decided_at)) || decidedBeforeLock(result, ticket)) continue;
       ticket.status = result.decision === 'VOID' ? 'void' : result.decision === ticket.side ? 'won' : 'lost';
       ticket.payoutMinor = ticket.status === 'void' ? ticket.stakeMinor : ticket.status === 'won' ? ticket.grossMinor : 0;
       ticket.decidedAt = result.decided_at; state.balance += ticket.payoutMinor; completed.push(ticket);

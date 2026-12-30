@@ -27,3 +27,14 @@ test('settles from official outcome data only, once, with correct return or refu
   assert.equal(pass.settle(p,values).length,2);assert.equal(p.balance,17500+4032+5000);
   assert.equal(pass.settle(p,values).length,0);assert.equal(pass.remaining(p),0);
 });
+test('settles even when the device clock runs ahead of the server', () => {
+  const p=pass.create(),fast=now+10*60000;pass.place(p,market(),'YES',25,now);
+  p.tickets[0].placedAt=fast;
+  const values=[{market_id:'a',decision:'YES',decided_at:new Date(now+130000).toISOString()}];
+  assert.equal(pass.settle(p,values).length,1);assert.equal(p.tickets[0].status,'won');
+});
+test('ignores an outcome dated before the market locked', () => {
+  const p=pass.create();pass.place(p,market(),'YES',25,now);
+  assert.equal(pass.settle(p,[{market_id:'a',decision:'YES',decided_at:new Date(now+30000).toISOString()}]).length,0);
+  assert.equal(p.tickets[0].status,'pending');
+});
