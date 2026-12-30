@@ -35,3 +35,14 @@ test('carousel picks one current market per route and wraps in both directions',
   assert.deepEqual(featuredRoutes(rows,now,row=>row.market_id!=='two-stale').map(row=>row.market_id),['one','two-fresh','seven']);
   assert.equal(wrap(-1,3),2); assert.equal(wrap(3,3),0);
 });
+
+test('a featured market stays on show until it is about to close, then the next one takes over', () => {
+  const rows = seconds => [{...market('first',seconds),route:'2'},{...market('second',seconds+60),route:'2'}];
+  const ids = (list, can, shown) => featuredRoutes(list,now,can,new Map(shown)).map(row=>row.market_id);
+  const all = () => true;
+  assert.deepEqual(ids(rows(40),all),['first']);
+  assert.deepEqual(ids(rows(40),all,[['2','second']]),['second']);
+  assert.deepEqual(ids(rows(15),all,[['2','first']]),['second']);
+  assert.deepEqual(ids(rows(40),row=>row.market_id!=='second',[['2','second']]),['first']);
+  assert.deepEqual(ids([{...market('last',5),route:'2'}],all),['last']);
+});
