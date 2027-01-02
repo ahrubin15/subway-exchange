@@ -9,5 +9,21 @@
     "2026-12-16",
     "2026-12-20"
   ],
-  "arrivals_later_s": 30
+  "arrivals_later_s": 30,
+  "first_look_days": [
+    "2026-12-21",
+    "2026-12-31"
+  ],
+  "january_first_day": "2027-01-01",
+  "january_full_days": 7,
+  "pass_rule": {
+    "agreed": "2027-01-02",
+    "average_miss_smaller_than_mta": true,
+    "range_stays_on_models_side": true,
+    "range_percent": 95,
+    "resamples_of_whole_days": 10000,
+    "must_also_hold_if_arrivals_are_later_by_s": 30,
+    "later_test_uses": "the frozen model as it is, without relearning",
+    "new_years_day": "counts in the main result; also shown without it"
+  }
 }

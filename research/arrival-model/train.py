@@ -56,11 +56,11 @@ def prepare(t, columns, stops):
     return x
 
 
-def fit(x, y, setting, trees, watch=None):
+def fit(x, y, setting, trees, watch=None, threads=THREADS):
     """objective l1 = aim for the smallest average miss, so a few huge delays don't dominate."""
     params = dict(objective="l1", learning_rate=setting["rate"], num_leaves=setting["leaves"], min_data_in_leaf=setting["min_rows"],
                   feature_fraction=0.8, bagging_fraction=0.5, bagging_freq=1, cat_smooth=50, seed=1, deterministic=True,
-                  force_row_wise=True, num_threads=THREADS, verbosity=-1)
+                  force_row_wise=True, num_threads=threads, verbosity=-1)
     data = lgb.Dataset(x, y)
     if watch is None:
         return lgb.train(params, data, trees)
@@ -130,7 +130,7 @@ def freeze():
     if set(t.service_day) != set(common.train_days()):
         raise SystemExit("The table must hold the training days and nothing else.")
     columns, stops = ALL if chosen["columns"] == "all" else LEAN, sorted(t.stop_id.unique())
-    m = fit(prepare(t, columns, stops), t.miss_s, chosen, chosen["trees"])
+    m = fit(prepare(t, columns, stops), t.miss_s, chosen, chosen["trees"], threads=12)
     MODELS.mkdir(exist_ok=True)
     m.save_model(path)
     S.usual_table(t).to_frame().to_parquet(MODELS / "simple_fix.parquet")
