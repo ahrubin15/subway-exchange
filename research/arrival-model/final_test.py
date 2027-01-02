@@ -87,11 +87,13 @@ def compare(t, by, smallest=0):
 
 
 def score(days, real):
+    if set(days) & set(common.train_days()):
+        raise SystemExit("These days were used for training.")
+    if not (MODELS / "frozen.json").exists():
+        raise SystemExit("The frozen model isn't on this computer. Copy the models folder here; don't train a new one.")
     frozen = json.loads((MODELS / "frozen.json").read_text())
     if hashlib.sha256((MODELS / "frozen.txt").read_bytes()).hexdigest() != frozen["sha256"] or frozen["pass_rule"] != RULE:
         raise SystemExit("The frozen model or the pass rule has changed since it was frozen. Stopping.")
-    if set(days) & set(common.train_days()):
-        raise SystemExit("These days were used for training.")
     everything = pd.concat([pd.read_parquet(B.DATA / "days" / f"{d}.parquet") for d in days], ignore_index=True)
     t = everything[everything.arrival_status == B.OK].reset_index(drop=True)
     m = lgb.Booster(model_file=MODELS / "frozen.txt")

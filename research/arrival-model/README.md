@@ -12,9 +12,12 @@ python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
 ```
 
-It needs the separate `mta-accuracy` project and its saved feed files. By default that folder sits next to this
-worktree. If yours is elsewhere, set `MTA_ACCURACY_DIR`. Its code is used unchanged to follow trains and decide when
-they arrived.
+It uses the separate `mta-accuracy` project, unchanged, to follow trains and decide when they arrived. It looks for that
+folder next to this worktree, or wherever `MTA_ACCURACY_DIR` points. If neither exists it uses `accuracy_code/`, a copy of
+the three code files and the station names, taken January 2, 2027. That copy is enough for the tests and for working with
+finished tables. Building tables, `checks.py` and downloading need the full project with its saved feed files.
+
+On another computer, start with [HANDOFF.md](HANDOFF.md).
 
 ## Step 1: build the training table
 

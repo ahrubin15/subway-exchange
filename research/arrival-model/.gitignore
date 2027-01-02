@@ -14,3 +14,4 @@ results/
 *.joblib
 *.lgb
 *.log
+!accuracy_code/stations.csv

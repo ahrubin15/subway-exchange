@@ -9,6 +9,8 @@ HERE = Path(__file__).resolve().parent
 DATA = HERE / "data"
 SETTINGS = json.loads((HERE / "settings.json").read_text())
 ACCURACY = Path(os.environ.get("MTA_ACCURACY_DIR") or HERE / SETTINGS["accuracy_project"]).resolve()
+if not ACCURACY.exists() and "MTA_ACCURACY_DIR" not in os.environ:
+    ACCURACY = HERE / "accuracy_code"   # a copy of the code only: no feed files, downloader or keys
 if not (ACCURACY / "analyze.py").exists():
     raise SystemExit(f"Can't find the accuracy project at {ACCURACY}. Set MTA_ACCURACY_DIR to its folder.")
 sys.dont_write_bytecode = True          # leave that folder exactly as it was
