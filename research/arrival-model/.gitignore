@@ -1,0 +1,16 @@
+# Public repo: data, models, results and keys stay out of git.
+.venv/
+__pycache__/
+.pytest_cache/
+data/
+models/
+results/
+.env*
+*.csv
+*.csv.gz
+*.parquet
+*.pb.gz
+*.pkl
+*.joblib
+*.lgb
+*.log

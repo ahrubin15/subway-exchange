@@ -1,0 +1,46 @@
+# Arrival model: can we beat the MTA's own prediction?
+
+A test on the 2 train. Nothing here touches the website, market, prices or settlement.
+
+**Data, models and results are never committed**, because this repo is public. They go in `data/`, `models/` and
+`results/`, which git ignores.
+
+## Set up (once, in PowerShell, from this folder)
+
+```powershell
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+```
+
+It needs the separate `mta-accuracy` project and its saved feed files. By default that folder sits next to this
+worktree. If yours is elsewhere, set `MTA_ACCURACY_DIR`. Its code is used unchanged to follow trains and decide when
+they arrived.
+
+## Step 1: build the training table
+
+```powershell
+.venv\Scripts\python build_table.py
+```
+
+About 6 minutes the first time, for December 2-20. Finished days are kept, so later runs are quicker (`--rebuild` starts over).
+It ends with a summary and the checks. To run either alone: `summary.py`, `checks.py`.
+Tests on made-up trains: `.venv\Scripts\python -m pytest tests`.
+
+- **One row** is one MTA prediction: a train, a stop, and one of five moments (1, 3.5, 7.5, 12.5 and 17.5 minutes away).
+- **`miss_s`** is actual minus predicted, in seconds. Plus means late.
+- **Actual arrival** is the first time the train reported being stopped at the station. If it never did, or the time is
+  doubtful, `arrival_status` says so and `miss_s` is blank. It is never guessed.
+- **A day** is the MTA's service day, so a train that runs past midnight stays in one piece.
+
+| Column | What it means, at the moment of the prediction |
+|---|---|
+| `lead_s`, `stops_away` | Seconds and stops until the train is due |
+| `hour`, `weekday`, `weekend` | New York time |
+| `assigned`, `left_origin` | Has the MTA given the trip a train? Has it left its first station? |
+| `stopped_now`, `since_position_s` | Is it standing at a station? How old is its last position? |
+| `since_planned_departure_s` | Time since it was due to leave its first station |
+| `late_s` | Predicted arrival now, minus the first one listed. A stand-in for lateness |
+| `gap_ahead_s`, `ahead_already_left` | Gap to the train ahead at that stop, on any numbered line |
+| `change_60s`, `change_120s`, `change_300s` | How far the prediction moved in the last 1, 2 and 5 minutes |
+| `last_train_miss_s`, `last_train_age_s` | The MTA's miss for the last 2 train there, and how long ago we learned it |
+| `usual_miss_s`, `usual_miss_n` | Average miss at that stop and range on earlier days, and how many trains that is |

@@ -1,0 +1,5 @@
+{
+  "line": "2",
+  "train_days": ["2026-12-02", "2026-12-20"],
+  "accuracy_project": "../../../mta-accuracy"
+}
