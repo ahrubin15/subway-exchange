@@ -60,3 +60,20 @@ The results are in `results/step2.log` if you add `> results\step2.log`.
 - **The simple fix** it has to beat: the MTA's time plus the middle (median) miss at that stop, direction and range.
 - **Every result is shown twice**, because the feed may say "stopped" 30 seconds before the train really arrives.
 - **Freezing** trains once more on all of December 2-20 with the chosen settings. A frozen model is never replaced.
+
+## Step 3: test the frozen model
+
+```powershell
+.venv\Scripts\python download.py 2026-12-27 2026-12-31    # once; needs the read-only Cloudflare key in mta-accuracy
+.venv\Scripts\python final_test.py first-look             # December 21-31. Not the verdict
+.venv\Scripts\python final_test.py january                # the real pass or fail, after 5 AM on January 8, 2027
+```
+
+The January run downloads what it needs, takes the first 7 full days, and is scored **once**: running it again only shows
+the saved result. It stops if the frozen model or the pass rule in `settings.json` has changed. If it fails, any fix needs new days.
+
+**Pass rule** (agreed January 2, 2027). All must hold on the January days:
+
+1. The model's average miss is smaller than the MTA's.
+2. The 95% range of likely differences stays on the model's side. It comes from redrawing whole days at random 10,000 times.
+3. Both still hold if every arrival is 30 seconds later, with the model left as it was frozen.

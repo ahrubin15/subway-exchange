@@ -133,7 +133,7 @@ def add_usual_miss(t):
 def build(days, rebuild=False, table=TABLE):
     (DATA / "days").mkdir(parents=True, exist_ok=True)
     todo = [d for d in days if rebuild or not (DATA / "days" / f"{d}.parquet").exists()]
-    workers = max(1, min(len(todo), (os.cpu_count() or 4) - 2, 10))
+    workers = max(1, min(len(todo), (os.cpu_count() or 4) - 4, 11))
     print(f"{len(todo)} days to build, {workers} at a time", flush=True)
     if todo:
         with ProcessPoolExecutor(workers) as pool:
