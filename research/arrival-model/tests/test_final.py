@@ -36,3 +36,11 @@ def test_training_days_and_early_january_are_refused(monkeypatch):
         F.january_days()
     with pytest.raises(SystemExit):
         F.score(["2026-12-20"], False)
+
+
+def test_a_day_with_a_frozen_feed_is_not_full(monkeypatch, tmp_path):
+    (tmp_path / "days").mkdir()
+    monkeypatch.setattr(F.B, "DATA", tmp_path)
+    for readings, gap, full in ((3600, 60, True), (3058, 16311, False), (3590, 900, False)):
+        (tmp_path / "days" / "2026-12-28.json").write_text(f'{{"readings": {readings}, "longest_gap": {gap}}}')
+        assert F.B.is_full("2026-12-28") is full

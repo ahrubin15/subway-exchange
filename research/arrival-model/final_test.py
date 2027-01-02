@@ -16,9 +16,9 @@ import lightgbm as lgb
 import numpy as np
 import pandas as pd
 
+import common
 import accuracy             # the accuracy project's holiday list, day types and station names
 import build_table as B
-import common
 import scoring as S
 from common import A, feed
 from train import MODELS, RESULTS, prepare
@@ -27,11 +27,11 @@ RULE = common.SETTINGS.get("pass_rule", {})
 TRAIN = ["service_day", "trip_id", "same_id_number"]
 
 
-def is_full(day):
-    """At least 99% of the half-minute files for the service day, and no pause over 10 minutes."""
-    start, end = B.service_bounds(day)
-    times = [start] + [feed.file_time(f) for f in feed.files_between(start, end)] + [end]
-    return len(times) - 2 >= 0.99 * (end - start) / 30 and max(np.diff(times)) <= 600
+def build_missing(days):
+    todo = [d for d in days if not (B.DATA / "days" / f"{d}.json").exists()]
+    if todo:
+        with ProcessPoolExecutor(min(len(todo), 11)) as pool:
+            list(pool.map(B.save_day, todo))
 
 
 def january_days():
@@ -45,7 +45,8 @@ def january_days():
         after = A.AFTER
         download.main(ready[0], ready[min(len(ready), need + 3) - 1])
         A.AFTER = after
-    full = [d for d in ready if is_full(d)][:need]
+    build_missing(ready[:need + 3])
+    full = [d for d in ready[:need + 3] if B.is_full(d)][:need]
     if len(full) < need:
         raise SystemExit(f"Only {len(full)} full January days so far: {full}")
     return full
@@ -91,10 +92,6 @@ def score(days, real):
         raise SystemExit("The frozen model or the pass rule has changed since it was frozen. Stopping.")
     if set(days) & set(common.train_days()):
         raise SystemExit("These days were used for training.")
-    todo = [d for d in days if not (B.DATA / "days" / f"{d}.parquet").exists()]
-    if todo:
-        with ProcessPoolExecutor(min(len(todo), 11)) as pool:
-            list(pool.map(B.save_day, todo))
     everything = pd.concat([pd.read_parquet(B.DATA / "days" / f"{d}.parquet") for d in days], ignore_index=True)
     t = everything[everything.arrival_status == B.OK].reset_index(drop=True)
     m = lgb.Booster(model_file=MODELS / "frozen.txt")
@@ -110,7 +107,7 @@ def score(days, real):
         e = pd.DataFrame(dict(mta=t.miss_s + later, simple=t.miss_s + later - t.simple, model=t.miss_s + later - t.model))
         print(f"\nAll three, arrivals {later} s later, both fixes left as they were frozen:\n", S.table_of(e).round(1).to_string())
     local = pd.to_datetime(t.made, unit="s", utc=True).dt.tz_convert(A.NY)
-    period = local.dt.hour.map(accuracy.period).where(local.dt.weekday < 5, "weekend").where(kind != "holiday", "holiday")
+    period = local.dt.hour.map(accuracy.period).where(local.dt.dayofweek < 5, "weekend").where(kind != "holiday", "holiday")
     print("\nBy day:\n", compare(t, [t.service_day, kind.rename("kind")]).to_string())
     print("\nBy minutes away:\n", compare(t, t.minutes_away).to_string())
     print("\nBy time of day, ordinary weekdays split up:\n", compare(t, period.rename("time")).to_string())
@@ -135,12 +132,15 @@ def main():
         print(saved.read_text(encoding="utf-8"), "\n(Already scored. This is the saved result; January is only scored once.)")
         return
     days = january_days() if which == "january" else common.days_between(*common.SETTINGS["first_look_days"])
-    if which == "first-look" and not all(map(is_full, days)):
-        raise SystemExit(f"Not full: {[d for d in days if not is_full(d)]}")
+    left_out = []
+    if which == "first-look":
+        build_missing(days)
+        left_out = [d for d in days if not B.is_full(d)]
+        days = [d for d in days if d not in left_out]
     text = io.StringIO()
     with contextlib.redirect_stdout(text):
         score(days, which == "january")
-        print(f"\nScored {datetime.now(A.NY):%B %d, %Y %I:%M %p} New York time")
+        print(f"\nLeft out because the recording wasn't full: {left_out or 'none'}\nScored {datetime.now(A.NY):%B %d, %Y %I:%M %p} New York time")
     RESULTS.mkdir(exist_ok=True)
     saved.write_text(text.getvalue(), encoding="utf-8")
     print(text.getvalue())

@@ -7,6 +7,7 @@ A day here is the MTA's service day: the date a trip belongs to, even after midn
 Each finished day is kept in data/days/, so a stopped run picks up where it left off. Then the checks run.
 """
 import argparse
+import json
 import os
 import sys
 import time
@@ -96,7 +97,7 @@ def build_day(day):
     numbers = [c for c in FEATURES if c in t and c not in ("stop_id", "direction")]
     t[[*numbers, "actual", "miss_s", "mta_minus_stop_s"]] = t[[*numbers, "actual", "miss_s", "mta_minus_stop_s"]].astype(float)
     info = dict(day=day, files=len(files), unreadable=len(problems), gaps=int((np.diff(times) > A.GAP).sum()),
-                longest_gap=int(np.diff(times).max()))
+                longest_gap=int(np.diff([service_bounds(day)[0], *times, service_bounds(day)[1]]).max()), readings=len(times))
     return t, info
 
 
@@ -110,8 +111,17 @@ def save_day(day):
     path = DATA / "days" / f"{day}.parquet"
     part = path.with_suffix(f".{os.getpid()}.part")
     t.to_parquet(part)
+    path.with_suffix(".json").write_text(json.dumps(info))
     part.replace(path)
     return info
+
+
+def is_full(day):
+    """At least 99% of the half-minute readings, and no pause over 10 minutes, as in the accuracy project.
+    Readings are counted by the feed's own clock: a frozen feed still gets saved every 30 seconds."""
+    start, end = service_bounds(day)
+    info = json.loads((DATA / "days" / f"{day}.json").read_text())
+    return info["readings"] >= 0.99 * (end - start) / 30 and info["longest_gap"] <= 600
 
 
 def add_usual_miss(t):
