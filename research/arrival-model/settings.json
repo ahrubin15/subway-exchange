@@ -1,5 +1,13 @@
 {
   "line": "2",
-  "train_days": ["2026-12-02", "2026-12-20"],
-  "accuracy_project": "../../../mta-accuracy"
+  "train_days": [
+    "2026-12-02",
+    "2026-12-20"
+  ],
+  "accuracy_project": "../../../mta-accuracy",
+  "held_back_days": [
+    "2026-12-16",
+    "2026-12-20"
+  ],
+  "arrivals_later_s": 30
 }

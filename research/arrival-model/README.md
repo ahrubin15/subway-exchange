@@ -44,3 +44,19 @@ Tests on made-up trains: `.venv\Scripts\python -m pytest tests`.
 | `change_60s`, `change_120s`, `change_300s` | How far the prediction moved in the last 1, 2 and 5 minutes |
 | `last_train_miss_s`, `last_train_age_s` | The MTA's miss for the last 2 train there, and how long ago we learned it |
 | `usual_miss_s`, `usual_miss_n` | Average miss at that stop and range on earlier days, and how many trains that is |
+
+## Step 2: train and choose settings
+
+```powershell
+.venv\Scripts\python train.py             # about 7 minutes
+.venv\Scripts\python sanity.py            # optional: is the gain believable?
+.venv\Scripts\python train.py --freeze    # only after the pass rule is in settings.json
+```
+
+It learns from December 2-15 and compares on December 16-20, which are held back. Days are split whole.
+The results are in `results/step2.log` if you add `> results\step2.log`.
+
+- **Gradient-boosted trees** (LightGBM): many small decision trees, each correcting what the earlier ones got wrong.
+- **The simple fix** it has to beat: the MTA's time plus the middle (median) miss at that stop, direction and range.
+- **Every result is shown twice**, because the feed may say "stopped" 30 seconds before the train really arrives.
+- **Freezing** trains once more on all of December 2-20 with the chosen settings. A frozen model is never replaced.
