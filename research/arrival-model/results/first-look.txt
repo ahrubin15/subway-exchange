@@ -1,0 +1,85 @@
+FIRST LOOK, not the verdict: 2026-12-21 to 2026-12-31
+612,362 predictions, 95.6% with a trusted arrival. Both are scored on those only.
+
+Main result: 9 days, 585,454 predictions, 2,839 trains
+  arrivals  0 s later: MTA 68.8 s, model 41.1 s, better by 27.7 s (range 25.7 to 29.4)  holds
+  arrivals 30 s later: MTA 61.1 s, model 52.6 s, better by 8.5 s (range 7.4 to 9.6)  holds
+
+Without holidays: 6 days, 400,430 predictions, 1,923 trains
+  arrivals  0 s later: MTA 66.7 s, model 39.2 s, better by 27.5 s (range 25.4 to 29.0)  holds
+  arrivals 30 s later: MTA 59.0 s, model 50.9 s, better by 8.1 s (range 6.9 to 9.3)  holds
+
+All three, arrivals 0 s later, both fixes left as they were frozen:
+                   average miss  median miss  over 2 min, %
+MTA unchanged             68.8         49.0           12.7
+MTA + usual miss          55.7         30.0           10.8
+Model                     41.1         19.4            6.9
+
+All three, arrivals 30 s later, both fixes left as they were frozen:
+                   average miss  median miss  over 2 min, %
+MTA unchanged             61.1         37.0           11.7
+MTA + usual miss          63.3         35.0           12.6
+Model                     52.6         32.3            8.6
+
+By day:
+                       mta  model  mta over 2 min %  model over 2 min %  mta 30 s later  model 30 s later   rows
+service_day kind                                                                                               
+2026-12-21  weekday  64.1   36.8              11.8                 6.0            54.5              48.4  68336
+2026-12-22  weekday  76.8   46.9              15.0                 9.1            69.6              59.5  68526
+2026-12-23  weekday  67.1   40.2              12.8                 7.4            59.1              52.6  68286
+2026-12-24  holiday  81.0   50.6              14.5                 8.4            71.7              61.3  66126
+2026-12-25  holiday  66.6   44.7              10.6                 6.9            64.4              57.3  51353
+2026-12-26  weekend  56.0   33.5               9.3                 4.8            54.4              44.7  59556
+2026-12-29  weekday  68.7   39.2              13.4                 6.7            59.3              50.2  68711
+2026-12-30  weekday  66.1   38.1              12.6                 6.4            56.7              49.4  67015
+2026-12-31  holiday  70.7   39.7              13.7                 6.5            60.2              50.2  67545
+
+By minutes away:
+                mta  model  mta over 2 min %  model over 2 min %  mta 30 s later  model 30 s later    rows
+minutes_away                                                                                             
+0-2           38.8   13.2               3.9                 1.7            30.9              36.9   67988
+10-15         80.7   54.1              17.7                 9.2            74.4              60.1  129831
+15-20         91.9   66.7              24.1                13.4            87.2              70.7  129376
+2-5           51.6   20.7               4.5                 2.5            41.3              39.3  128378
+5-10          66.5   37.3               9.2                 5.4            57.1              48.4  129881
+
+By time of day, ordinary weekdays split up:
+                mta  model  mta over 2 min %  model over 2 min %  mta 30 s later  model 30 s later    rows
+time                                                                                                     
+evening       64.2   36.4               9.9                 5.6            53.9              49.9   54479
+evening rush  67.7   40.3              13.2                 7.1            59.3              51.4   72180
+holiday       73.3   45.0              13.1                 7.3            65.5              56.1  185024
+midday        66.4   38.9              12.2                 6.6            57.3              50.4   94603
+morning rush  67.0   39.0              13.3                 6.8            57.7              51.1   69799
+overnight     80.9   48.5              18.0                10.2            75.1              59.7   49813
+weekend       56.0   33.6               9.3                 4.8            54.4              44.7   59556
+
+By stop: the model is better at 120 of 120 stops. Smallest gains:
+                                      mta  model  mta over 2 min %  model over 2 min %  mta 30 s later  model 30 s later  rows  gain
+station                    stop_id                                                                                                 
+96 St                      120N     55.9   43.1               7.4                 7.2            52.2              52.3  5836  12.8
+Grand Army Plaza           237N     46.9   32.6               7.2                 4.8            45.3              45.9  6374  14.3
+Times Sq-42 St             127N     52.3   38.0               7.1                 5.1            59.1              47.2  6446  14.3
+86 St                      121N     61.3   46.8              12.2                 9.7            64.3              62.0   608  14.5
+174 St                     215S     64.9   50.4              14.3                 9.4            72.9              59.2  5861  14.5
+219 St                     207S     49.4   34.2               7.3                 4.9            41.1              46.5  6646  15.2
+West Farms Sq-E Tremont Av 214S     71.6   55.5              15.8                10.2            79.7              63.6  6580  16.1
+E 180 St                   213S     69.7   53.5              15.2                 9.0            77.0              59.6  6607  16.2
+
+By what really happened:
+                 mta  model  mta over 2 min %  model over 2 min %  mta 30 s later  model 30 s later    rows
+train came                                                                                                
+2+ min early  164.4   63.4              97.4                10.7           134.4              44.4   37671
+1-2 early      83.4   27.6               0.0                 1.6            53.4              27.2  131559
+0-1 early      30.3   18.2               0.0                 0.7            13.3              34.1  253469
+0-1 late       24.4   38.1               0.0                 2.9            54.4              57.1   90560
+1-2 late       87.0   74.2               0.0                18.7           117.0              97.1   34312
+2-5 late      182.2  133.9             100.0                54.7           212.2             159.3   29011
+5+ min late   556.5  396.8             100.0                87.1           586.5             423.1    8872
+
+The model was further off than the MTA on 25.9% of predictions, and by over a minute on 3.5%
+
+If this were the test: pass
+
+Left out because the recording wasn't full: ['2026-12-27', '2026-12-28']
+Scored January 02, 2027 02:17 PM New York time

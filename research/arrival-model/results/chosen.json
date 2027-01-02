@@ -1,0 +1,9 @@
+{
+  "name": "large trees",
+  "leaves": 400,
+  "min_rows": 1000,
+  "rate": 0.1,
+  "columns": "lean",
+  "trees": 1496,
+  "held_back_average_miss": 44.93442013013881
+}

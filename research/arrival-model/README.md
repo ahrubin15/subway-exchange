@@ -2,8 +2,8 @@
 
 A test on the 2 train. Nothing here touches the website, market, prices or settlement.
 
-**Data, models and results are never committed**, because this repo is public. They go in `data/`, `models/` and
-`results/`, which git ignores.
+The December data, the frozen model and its results are in this branch (Ben's choice, January 2, 2027). Anything new in
+`data/`, `models/` or `results/` is ignored by git unless it is added on purpose. **Keys never go in.**
 
 ## Set up (once, in PowerShell, from this folder)
 

@@ -1,0 +1,5 @@
+# Keep these exactly as they are: the frozen model is checked by its fingerprint.
+models/** -text
+results/** -text
+data/** -text
+*.parquet binary

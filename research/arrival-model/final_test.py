@@ -109,7 +109,7 @@ def score(days, real):
         e = pd.DataFrame(dict(mta=t.miss_s + later, simple=t.miss_s + later - t.simple, model=t.miss_s + later - t.model))
         print(f"\nAll three, arrivals {later} s later, both fixes left as they were frozen:\n", S.table_of(e).round(1).to_string())
     local = pd.to_datetime(t.made, unit="s", utc=True).dt.tz_convert(A.NY)
-    period = local.dt.hour.map(accuracy.period).where(local.dt.dayofweek < 5, "weekend").where(kind != "holiday", "holiday")
+    period = local.dt.hour.map(accuracy.period).where(local.dt.day_of_week < 5, "weekend").where(kind != "holiday", "holiday")
     print("\nBy day:\n", compare(t, [t.service_day, kind.rename("kind")]).to_string())
     print("\nBy minutes away:\n", compare(t, t.minutes_away).to_string())
     print("\nBy time of day, ordinary weekdays split up:\n", compare(t, period.rename("time")).to_string())

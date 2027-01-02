@@ -14,18 +14,19 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt     # built o
 
 The README's commands are for Windows. Use `.venv/bin/python` in place of `.venv\Scripts\python`.
 
-## What isn't here
+## What is here
 
-This repo is public, so these are never committed. Ask Ben to copy them from his PC if a task needs them:
+Ben chose on January 2, 2027 to include these, although the repo is public. The download is about 160 MB.
 
-| Folder | What it is | Needed for |
-|---|---|---|
-| `models/` | The frozen model | Any scoring |
-| `data/` | Training table and daily tables | `train.py`, `sanity.py`, `summary.py`, scoring |
-| `results/` | Saved results and chosen settings | Seeing past results |
-| `mta-accuracy/cache` | Raw MTA feed files, a separate project | `build_table.py`, `checks.py` |
+| Folder | What it is |
+|---|---|
+| `models/` | The frozen model, its fingerprint and the simple fix |
+| `data/` | The training table, and one table per day for December 2-31, 2026 |
+| `results/` | `step2.log` (choosing settings) and `first-look.txt` (December 21-31) |
+| `accuracy_code/` | The code that follows trains, copied from Ben's `mta-accuracy` project |
 
-Don't retrain to replace a missing frozen model, and don't work around a missing file.
+**Not here:** the raw MTA feed files and the keys. So `build_table.py`, `checks.py`, `download.py` and the January test only
+work on Ben's PC. To check the setup, `final_test.py first-look` should give the same numbers as `results/first-look.txt`.
 
 ## Where things stand (January 2, 2027)
 
@@ -41,7 +42,7 @@ Don't retrain to replace a missing frozen model, and don't work around a missing
 
 - Don't run `final_test.py january` or look at January results anywhere but Ben's PC.
 - Never change the frozen model, or `pass_rule` in `settings.json`. If January fails, any fix needs new, unseen days.
-- No data, models, results or keys in git. Check before every commit.
+- No keys in git, ever. New data, models and results are ignored by git: ask Ben before adding any.
 - On a shared computer: no keys, keep files private, and check the load first. Some commands start up to 11 processes.
 - Work only on `ben-arrival-model`, in this folder. Don't touch `main` (the live site runs from it), or the website, market,
   price or settlement code.
@@ -50,4 +51,4 @@ Don't retrain to replace a missing frozen model, and don't work around a missing
 
 ## First task
 
-Set up, run the tests, say which of the folders above are missing, then wait for Ben.
+Set up, run the tests and the first look, say whether both match, then wait for Ben.

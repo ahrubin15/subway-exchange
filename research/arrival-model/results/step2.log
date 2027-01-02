@@ -1,0 +1,67 @@
+Settings tried, average miss in seconds:
+               name  trees  on days it learned from  on held-back days  seconds
+        small trees   1500                     41.7               45.5      105
+       medium trees   1497                     38.4               45.0      164
+medium, all columns   1490                     38.0               45.2      167
+        large trees   1496                     37.6               44.9      267
+
+Chosen: large trees, 1496 trees
+Held-back days: 2026-12-16 to 2026-12-20, 297,086 predictions
+
+If trains arrive when the feed first says stopped:
+                   average miss  median miss  over 2 min, %
+MTA unchanged             74.7         49.0           15.5
+MTA + usual miss          64.0         32.0           14.2
+Model                     44.9         20.7            8.5
+
+If trains arrive 30 s later than that:
+                   average miss  median miss  over 2 min, %
+MTA unchanged             69.6         38.0           15.2
+MTA + usual miss          64.0         32.0           14.2
+Model                     44.9         20.7            8.5
+  (this model left as it is, without relearning: 56.7)
+
+Average miss by service_day:
+               mta  mta_30_s_later  simple  model   rows
+service_day                                            
+2026-12-16   82.5            75.4    70.5   51.8  67435
+2026-12-17   66.2            57.2    50.9   38.2  65759
+2026-12-18   68.4            58.8    53.4   39.3  69199
+2026-12-19   81.0            83.9    78.6   51.4  47735
+2026-12-20   78.2            80.2    73.9   46.2  46958
+
+Average miss by minutes_away:
+                 mta  mta_30_s_later  simple  model   rows
+minutes_away                                             
+0-2            39.3            32.7    27.4   14.2  36105
+10-15          90.2            87.3    82.4   59.5  65654
+15-20         104.7           102.4    96.9   73.5  65342
+2-5            52.6            44.4    37.2   22.7  64663
+5-10           70.5            64.5    59.5   40.7  65322
+
+Average miss by assigned:
+            mta  mta_30_s_later  simple  model    rows
+assigned                                             
+0.0       86.7            80.5    77.4   65.3   12254
+1.0       74.2            69.2    63.5   44.1  284832
+
+Seconds worse when a column is hidden:
+ stops_away                                     71.5
+lead_s                                         59.4
+stop and direction                             13.9
+since_position_s                                8.0
+last train's miss (2 columns)                   6.8
+stopped_now                                     4.0
+recent change in the prediction (3 columns)     3.9
+since_planned_departure_s                       3.4
+hour                                            3.3
+gap_ahead_s                                     3.2
+weekend                                         1.6
+late_s                                          1.6
+assigned                                        0.9
+ahead_already_left                              0.2
+left_origin                                     0.0
+
+real	6m58.912s
+user	0m0.000s
+sys	0m0.015s
